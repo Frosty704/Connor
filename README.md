@@ -47,19 +47,38 @@ MCP servers you install from the section (**Install a package**, npm or Python) 
 
 ## Setup
 
-### Before you start
+### Install with Setup (the easy way)
+
+1. Download `Connor-Setup-<version>.exe` from the Releases page.
+2. Run it. Windows SmartScreen may say "Windows protected your PC", because Setup isn't signed. Click **More info**, then **Run anyway**.
+3. Follow Setup. It installs for you only, with no administrator rights, into `%LOCALAPPDATA%\Programs\Connor` (you can pick another folder, but a new or empty one: Setup refuses a folder that holds other files, so uninstalling can never remove them), and adds a Start menu shortcut (a desktop one if you tick it).
+4. The first install downloads Python 3.11 and Connor's Python packages, about 2.7 GB. It needs an internet connection, takes a few minutes, and wants about 6 GB free on the drive while it runs (about 3 GB stays). You don't need Python on your PC: Setup brings Electron and uses its own private Python, and nothing is installed globally. Node.js is needed only if you install npm-based MCP servers (**Install a package**, npm): install it from nodejs.org first, or Connor says npm wasn't found.
+5. Start Connor from the Start menu, then add your keys (see "Add your keys" below).
+
+If the download fails, Setup says what failed. Run Setup again: it carries on and keeps what is already installed. What it did is written to `install.log` in the install folder.
+
+To update, run a newer Setup. It installs over the old one and keeps your settings, voices, memory, models and Python packages (it only brings the packages up to date). To uninstall, use Windows Settings, Apps. It asks "Also delete your settings, voices, memory and models?" and the default is No: your data stays in the install folder, and a later install finds it again.
+
+The zip below is the other way. It needs Python and Node.js, and it's what to use if you'd rather not run an installer.
+
+### Install from the zip (needs Python and Node.js)
+
+Unzip `Connor-<version>.zip` somewhere you own, then:
 
 - **Windows 10 or 11.**
-- **Python 3.11** from python.org, with "Add python.exe to PATH" ticked. Connor is tested on 3.11. Setup stops on anything older and warns on anything newer, which usually works but is untested.
+- **Python 3.11** from python.org, with "Add python.exe to PATH" ticked. Connor is tested on 3.11. `scripts\setup.cmd` stops on anything older and warns on anything newer, which usually works but is untested.
 - **Node.js 22.12 or newer** from nodejs.org. Electron needs it.
 - **Optional:** an NVIDIA GPU for the faster local speech engines, SteamVR for VR, a Discord you don't use yourself (Stable, PTB or Canary) for the background Discord client, and Hermes or OpenCode for those modules.
 - About 4 GB free for setup, more for the optional local models.
 
-Setup checks for Python and Node.js and says what's missing. Its window stays open at the end, so a double-click shows whether it worked.
+`scripts\setup.cmd` checks for Python and Node.js and says what's missing. Its window stays open at the end, so a double-click shows whether it worked.
 
 1. Run `scripts\setup.cmd`. It installs everything into `core\.venv` and `app\node_modules`, and downloads Electron into `app\node_modules`; nothing is installed globally.
-2. Run `scripts\start-connor.cmd`.
-3. In the **Keys** tab, enter:
+2. Run `scripts\start-connor.cmd`, then add your keys (next).
+
+### Add your keys
+
+In the **Keys** tab, enter:
    - a key for **one model provider** (see below). Any one is enough; Anthropic is not required. Connor starts set to Anthropic, so with another provider, choose it for Fast and Smart in the **General** tab
    - **Azure Speech key and region** (optional: text-to-speech, Azure speech-to-text, the live interpreter's Azure engine). With no Azure or ElevenLabs key Connor still speaks, with a free voice on this PC (see "Speech output voices")
    - **ElevenLabs key** (optional; the free tier works, with limits)
@@ -267,4 +286,5 @@ data/       settings, sqlite, captures, logs (git-ignored)
 
 - Run only the core with `scripts\core-dev.cmd`, then attach the UI with `app\node_modules\.bin\electron.cmd app --attach`.
 - Send commands to a running core with `core\.venv\Scripts\python scripts\devclient.py status.get`.
+- Build the release (`core\.venv\Scripts\python -I -X utf8 scripts\dev\release.py`, after a commit and a version bump): it writes `dist\Connor-<version>.zip` and `dist\Connor-Setup-<version>.exe`. The installer needs Inno Setup 6.6 or newer (`winget install JRSoftware.InnoSetup -e --silent`) and its sources are in `installer\` (not in the zip). `--installer-test --out <folder>` builds a stub installer with its own AppId and one small package, for trying Setup without touching a real install.
 - Run the tests from `core\` with `.venv\Scripts\python -m pytest`. Add `-m live` for tests that call real network services. The tests are in a git checkout of the project, not in the release zip.
