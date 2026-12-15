@@ -1,0 +1,4 @@
+# Not for release zips (git archive)
+scripts/dev export-ignore
+AGENTS.md export-ignore
+.gitattributes export-ignore

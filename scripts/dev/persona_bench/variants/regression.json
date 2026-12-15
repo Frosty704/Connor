@@ -1,0 +1,39 @@
+{
+ "variants": [
+  {
+   "name": "current_full",
+   "desc": "the owner's pipeline as it is now: master text, measured habits, notes, retrieved examples; effort and thinking stay what the owner has set",
+   "profile": "me",
+   "detail": "full"
+  },
+  {
+   "name": "thinking_on",
+   "desc": "current_full with the model's thinking turned on (effort stays the owner's). Differs from current_full only while the owner's persona_thinking is off",
+   "profile": "me",
+   "detail": "full",
+   "thinking": true
+  },
+  {
+   "name": "examples_only",
+   "desc": "rules, chat and retrieved examples; no style description, no measured habits, no notes",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "no_profile_text",
+    "no_stats_brief",
+    "no_style_guidance",
+    "no_friend_notes"
+   ],
+   "drop_friend_notes": true
+  },
+  {
+   "name": "no_laugh_emoji_guidance",
+   "desc": "current_full with the measured laughter and emoji guidance blocks removed (the no_style_guidance patch: generate.laughter_guidance and generate.emoji_guidance return nothing)",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "no_style_guidance"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,59 @@
+# --- server / plumbing ---
+aiohttp>=3.10
+pydantic>=2.8
+keyring>=25
+numpy>=1.26,<3
+pillow>=10.4
+
+# --- LLM ---
+anthropic>=0.70
+
+# --- voice ---
+sounddevice>=0.5
+faster-whisper==1.2.1    # Whisper, and the Silero VAD v6 model every listening mode uses (voice/vad.py feeds it). Pinned: another release can ship another VAD model
+nvidia-cublas-cu12
+nvidia-cudnn-cu12>=9,<10
+azure-cognitiveservices-speech>=1.40
+miniaudio>=1.61
+keyboard>=0.13.5
+soundcard>=0.4.6          # WASAPI loopback for the live interpreter
+sherpa-onnx==2.0.1        # the optional Parakeet engine, CPU wheel. Pinned: results vary between versions
+pymicro-wakeword==2.5.0   # the optional wake word detector, 4.6 MB with its TensorFlow Lite DLL. Pinned with
+pymicro-features==2.0.2   # its features, because the model's cutoff figures were measured on these
+# The free Kokoro voice (kokoro-onnx, with GPL-3.0 phonemizer and espeak-ng) is deliberately NOT listed: Install Kokoro in the Voice tab fetches it
+# onto the user's PC (voice/kokoro_install.py), so setup and the release zip never carry it. The Windows voices use comtypes, below.
+
+# --- VR ---
+openvr>=2.5
+
+# --- capture / vision ---
+mss>=9
+zxing-cpp>=2.2
+qrcode>=7.4
+winrt-runtime>=2.2
+winrt-Windows.Foundation>=2.2
+winrt-Windows.Foundation.Collections>=2.2
+winrt-Windows.Media.Ocr>=2.2
+winrt-Windows.Graphics.Imaging>=2.2
+winrt-Windows.Storage.Streams>=2.2
+winrt-Windows.Globalization>=2.2
+winrt-Windows.Media.Control>=2.2
+
+# --- PC control ---
+pywin32>=306
+comtypes>=1.4
+pycaw>=20240210
+psutil>=6
+nvidia-ml-py>=12
+jellyfish>=1.1          # Metaphone: sound-alike name matching for misheard app/friend names
+
+# --- info tools ---
+yfinance>=0.2.50
+ddgs>=9
+
+# --- dev ---
+pytest>=8
+pytest-asyncio>=0.24
+mutagen>=1.47            # album art from foobar2000 tracks (embedded covers)
+py-spy>=0.3            # dev: stack dumps of stuck Connor processes
+uv>=0.13              # Connor-private installs of Python MCP servers (uv tool install into tools/mcp)

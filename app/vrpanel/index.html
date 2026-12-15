@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' file:; script-src 'self' file: http://127.0.0.1:*; style-src 'self' file: 'unsafe-inline'; img-src * data: blob: file:; media-src * data: blob:; connect-src ws://127.0.0.1:* http://127.0.0.1:*; font-src 'self' file: data:">
+  <title>Connor VR panel</title>
+  <link rel="stylesheet" href="../renderer/theme.css">
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <div class="panel" id="panel">
+    <header class="vhead">
+      <img class="vicon" src="../assets/icon-32.png" alt="">
+      <span class="vname" id="vname">Connor</span>
+      <div class="vlamps">
+        <span class="vl" id="l-listening"><span class="lamp"></span>Listen</span>
+        <span class="vl" id="l-thinking"><span class="lamp"></span>Think</span>
+        <span class="vl" id="l-speaking"><span class="lamp"></span>Speak</span>
+      </div>
+      <span class="vclock" id="vclock"></span>
+    </header>
+    <div class="vtoasts" id="vtoasts"></div>
+    <section class="exchange" id="exchange">
+      <div class="idle" id="idle">
+        <div class="idle-big">Hold <b>Talk</b> and ask.</div>
+        <div class="dim">Answers and results appear here.</div>
+      </div>
+      <div class="you hidden" id="you"><span class="who">You</span><div class="utt" id="utt"></div></div>
+      <div class="partial hidden" id="partial"><span class="lamp on"></span><span id="ptext"></span></div>
+      <div class="bot hidden" id="bot"><span class="who" id="botname">Connor</span><div class="tools" id="tools"></div><div class="ans" id="ans"></div></div>
+    </section>
+    <section class="vcards" id="cards"></section>
+    <section class="subs hidden" id="subs">
+      <div class="subs-cap"><span class="pixel">Interpreter</span></div>
+      <div class="sorig" id="sorig"></div>
+      <div class="strans" id="strans"></div>
+    </section>
+    <footer class="vfoot">
+      <button class="vbtn talk" id="b-talk"><span class="big" id="talklabel">Talk</span><span class="small"><span class="lamp hidden" id="talkhear"></span><span id="talkhint">hold to talk</span></span></button>
+      <button class="vbtn" id="b-stop"><span class="big">Stop</span><span class="small">speech</span></button>
+      <button class="vbtn" id="b-mode"><span class="big" id="modelabel">Wrist</span><span class="small">placement</span></button>
+      <button class="vbtn" id="b-center"><span class="big">Center</span><span class="small">recenter</span></button>
+    </footer>
+    <div class="vconfirm hidden" id="confirm"></div>
+    <div class="vconn hidden" id="conn"></div>
+  </div>
+</body>
+</html>

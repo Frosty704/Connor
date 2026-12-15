@@ -1,0 +1,65 @@
+/* Desktop overlay page and the offscreen card page. The island's look is in theme.css (.island);
+   here: the transparent page, the placement and the drop-down motion (transform and opacity only). */
+
+/* ---------------------------------------------------------- overlay window */
+html, body { background: transparent; overflow: hidden; }
+body { pointer-events: none; user-select: none; }
+
+#stage {
+  position: fixed; inset: 0; z-index: 2;      /* a card is always over the caption, never under it */
+  opacity: var(--op, 1);
+}
+.island {
+  position: absolute; top: 0; left: 50%;
+  margin-left: calc(var(--s, 1) * -190px);
+  transform-origin: 50% 0;
+  transform: translateY(-104%) scale(.62, .5);
+  opacity: 0;
+}
+#stage[data-pos="top_left"] .island { left: calc(var(--s, 1) * 14px); margin-left: 0; transform-origin: 0 0; }
+#stage[data-pos="top_right"] .island { left: auto; right: calc(var(--s, 1) * 14px); margin-left: 0; transform-origin: 100% 0; }
+
+/* drops down and settles, a slight overshoot like something on a spring */
+.island.in {
+  transform: none; opacity: 1;
+  transition: transform .36s cubic-bezier(.2, 1.25, .4, 1), opacity .12s linear;
+}
+.island.out {
+  transform: translateY(-104%) scale(.8, .7); opacity: 0;
+  transition: transform .24s cubic-bezier(.5, 0, .85, .4), opacity .18s linear .06s;
+}
+
+/* the transcription caption and the reply under it, one block: the look is in theme.css (.capline).
+   #caption moves it down under a card; a text change animates nothing */
+#caption {
+  position: fixed; top: 0; left: 50%; z-index: 1;
+  margin-left: calc(var(--s, 1) * -190px);
+  opacity: var(--op, 1);
+  transition: transform .2s ease-out;
+}
+#caption[data-pos="top_left"] { left: calc(var(--s, 1) * 14px); margin-left: 0; }
+#caption[data-pos="top_right"] { left: auto; right: calc(var(--s, 1) * 14px); margin-left: 0; }
+#caption .capblock { transform: translateY(-104%); opacity: 0; }
+#caption .capblock.in {
+  transform: none; opacity: 1;
+  transition: transform .2s ease-out, opacity .1s linear;
+}
+#caption .capblock.out {
+  transform: translateY(-104%); opacity: 0;
+  transition: transform .18s ease-in, opacity .14s linear;
+}
+
+/* dev screenshots only: something to see the island against */
+body.backdrop {
+  background: #2c3a4a;
+  background-image: repeating-linear-gradient(0deg, #2f3e4f 0 40px, #2c3a4a 40px 80px);
+}
+
+/* ---------------------------------------------------------- offscreen card page */
+body.cardshot { background: var(--bg0); }
+html:has(body.cardshot) { background: var(--bg0); overflow: hidden; }
+#shot { width: var(--shot-w, 580px); padding: 10px; }
+#shot .card { margin: 0; max-width: none; }
+#shot button, #shot input, #shot textarea { display: none; }
+#shot .card pre.well { max-height: none; overflow: visible; }
+#shot * { cursor: default; }

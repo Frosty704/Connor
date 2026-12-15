@@ -1,0 +1,136 @@
+{
+  "action_manifest_version": 0,
+  "alias_info": {},
+  "app_key": "connor.assistant",
+  "bindings": {
+    "/actions/connor": {
+      "chords": [],
+      "haptics": [
+        {
+          "output": "/actions/connor/out/haptic_left",
+          "path": "/user/hand/left/output/haptic"
+        },
+        {
+          "output": "/actions/connor/out/haptic_right",
+          "path": "/user/hand/right/output/haptic"
+        }
+      ],
+      "poses": [
+        {
+          "output": "/actions/connor/in/pose_left",
+          "path": "/user/hand/left/pose/tip"
+        },
+        {
+          "output": "/actions/connor/in/pose_right",
+          "path": "/user/hand/right/pose/tip"
+        }
+      ],
+      "skeleton": [
+        {
+          "output": "/actions/connor/in/skeleton_left",
+          "path": "/user/hand/left/input/skeleton/left"
+        },
+        {
+          "output": "/actions/connor/in/skeleton_right",
+          "path": "/user/hand/right/input/skeleton/right"
+        }
+      ],
+      "sources": [
+        {
+          "inputs": {
+            "held": {
+              "output": "/actions/connor/in/talk"
+            }
+          },
+          "mode": "button",
+          "parameters": {},
+          "path": "/user/hand/left/input/thumbstick"
+        },
+        {
+          "inputs": {
+            "long": {
+              "output": "/actions/connor/in/toggle_panel"
+            }
+          },
+          "mode": "button",
+          "parameters": {},
+          "path": "/user/hand/left/input/dpad_down"
+        },
+        {
+          "inputs": {
+            "held": {
+              "output": "/actions/connor/in/frame_mode"
+            }
+          },
+          "mode": "button",
+          "parameters": {},
+          "path": "/user/hand/left/input/bumper"
+        },
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/connor/in/grab_panel"
+            }
+          },
+          "mode": "trigger",
+          "parameters": {},
+          "path": "/user/hand/left/input/grip"
+        },
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/connor/in/grab_panel"
+            }
+          },
+          "mode": "trigger",
+          "parameters": {},
+          "path": "/user/hand/right/input/grip"
+        },
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/connor/in/talk"
+            }
+          },
+          "mode": "button",
+          "parameters": {},
+          "path": "/user/hand/right/input/bumper"
+        }
+      ]
+    },
+    "/actions/connor_frame": {
+      "chords": [],
+      "haptics": [],
+      "poses": [],
+      "skeleton": [],
+      "sources": [
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/connor_frame/in/capture"
+            }
+          },
+          "mode": "trigger",
+          "parameters": {},
+          "path": "/user/hand/left/input/trigger"
+        },
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/connor_frame/in/capture"
+            }
+          },
+          "mode": "trigger",
+          "parameters": {},
+          "path": "/user/hand/right/input/trigger"
+        }
+      ]
+    }
+  },
+  "category": "steamvr_input",
+  "controller_type": "frame_controller",
+  "description": "Connor defaults: hold left stick or right bumper = talk, long-press left d-pad down = toggle panel, left bumper = frame mode, grips = grab panel, trigger = shutter only while framing.",
+  "name": "Connor default (Steam Frame controllers)",
+  "options": {},
+  "simulated_actions": []
+}

@@ -1,0 +1,32 @@
+{
+ "variants": [
+  {
+   "name": "current_full",
+   "desc": "the owner's pipeline as it is now, on Haiku (the baseline)",
+   "profile": "me",
+   "detail": "full"
+  },
+  {
+   "name": "neutral_rules",
+   "desc": "current_full with the quoted casual phrases taken out of the shared rules (configs.NEUTRAL_EDITS)",
+   "profile": "me",
+   "detail": "full",
+   "patches": ["neutral_rules"]
+  },
+  {
+   "name": "sonnet",
+   "desc": "current_full on claude-sonnet-5-5",
+   "profile": "me",
+   "detail": "full",
+   "model": "claude-sonnet-5-5"
+  },
+  {
+   "name": "sonnet_neutral_rules",
+   "desc": "neutral_rules on claude-sonnet-5-5",
+   "profile": "me",
+   "detail": "full",
+   "patches": ["neutral_rules"],
+   "model": "claude-sonnet-5-5"
+  }
+ ]
+}

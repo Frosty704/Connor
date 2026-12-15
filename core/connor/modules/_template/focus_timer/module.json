@@ -1,0 +1,12 @@
+{
+  "id": "focus_timer",
+  "name": "Focus timer",
+  "version": "1.0",
+  "description": "A pomodoro-style focus timer: start a focus session by voice and Connor tells you when it is over.",
+  "connor_api": 1,
+  "entry": "module.py",
+  "ui": "ui.js",
+  "requires": {"python": [], "secrets": [], "modules": []},
+  "author": "",
+  "created_by": "user"
+}

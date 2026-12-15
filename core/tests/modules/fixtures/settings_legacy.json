@@ -1,0 +1,202 @@
+{
+  "general": {
+    "assistant_name": "Connor",
+    "user_name": "Sam",
+    "persona": "Dry, warm, concise. Keep messages small.",
+    "location": "",
+    "timezone": "",
+    "units": "metric",
+    "currency": "USD",
+    "sound_effects": true
+  },
+  "llm": {
+    "fast_model": "claude-haiku-5-5",
+    "smart_model": "claude-haiku-5-5",
+    "route_vision_to_smart": true,
+    "route_pc_tasks_to_smart": false,
+    "fast_effort": "low",
+    "smart_effort": "medium",
+    "max_tokens": 8192,
+    "web_search": true,
+    "web_search_max_uses": 2,
+    "web_fetch": true,
+    "tool_search": true,
+    "max_history_turns": 16
+  },
+  "stt": {
+    "engine": "webspeech",
+    "whisper_model": "large-v3-turbo",
+    "whisper_device": "cuda",
+    "whisper_compute_type": "float16",
+    "language": "en",
+    "azure_language": "en-US",
+    "webspeech_lang": "",
+    "profanity": "raw",
+    "input_device": "Microphone (USB Audio Device)",
+    "max_utterance_s": 60.0,
+    "endpoint_silence_ms": 700,
+    "min_speech_ms": 250,
+    "barge_in": true,
+    "barge_in_sensitivity": 0.25,
+    "continuous_idle_off_s": 0.0,
+    "listen_device": "input:Mixer Out B2 (Virtual Audio)",
+    "custom_words": [
+      "Zebadee"
+    ],
+    "custom_words_auto": true,
+    "wake_word": "",
+    "wake_follow_s": 6.0,
+    "wake_prompt_engine": "azure"
+  },
+  "tts": {
+    "enabled": true,
+    "provider": "azure",
+    "azure_voice": "en-US-SaraNeural",
+    "azure_style": "",
+    "rate": "+21%",
+    "pitch": "+0%",
+    "elevenlabs_voice_id": "voice0123456789",
+    "elevenlabs_voice_name": "Narrator - Warm",
+    "elevenlabs_model": "eleven_flash_v2_5",
+    "elevenlabs_short_only": true,
+    "elevenlabs_short_max_chars": 200,
+    "fallback_to_azure": true,
+    "output_device": "Mixer AUX Input (Virtual Audio)",
+    "volume": 0.3,
+    "thinking_sound": true,
+    "thinking_sound_delay_ms": 200
+  },
+  "hotkeys": {
+    "talk": "ctrl+shift+space",
+    "talk_mode": "wake",
+    "stop_speaking": "ctrl+shift+backspace",
+    "desktop_capture": "ctrl+shift+f12"
+  },
+  "vr": {
+    "enabled": true,
+    "panel_mode": "wrist",
+    "panel_hand": "right",
+    "panel_width_m": 0.17,
+    "panel_visible": true,
+    "gesture_capture": true,
+    "gesture_hold_ms": 900,
+    "capture_default_prompt": "What am I looking at?",
+    "capture_auto_ask": false,
+    "capture_pending_s": 120,
+    "frame_aspect": "hands",
+    "frame_inset": 0.17,
+    "launch_with_steamvr": false,
+    "wrist_width_m": 0.13,
+    "wrist_x_cm": 6.0,
+    "wrist_y_cm": 1.0,
+    "wrist_z_cm": 12.0,
+    "wrist_pitch_deg": -120.0,
+    "wrist_yaw_deg": -68.0,
+    "wrist_roll_deg": 54.0,
+    "wrist_fade": true,
+    "wrist_fade_min": 0.0,
+    "popup_cards": true,
+    "popup_seconds": 4.0,
+    "popup_distance_m": 1.0,
+    "subtitles": true,
+    "subtitle_distance_m": 0.9,
+    "subtitle_size": "medium"
+  },
+  "pc": {
+    "allow_shell": true,
+    "discord_enabled": true,
+    "discord_image_soft_send": true,
+    "discord_image_soft_send_s": 5.0,
+    "steam_library_scan": true
+  },
+  "discord": {
+    "persona_enabled": false,
+    "bridge": "off",
+    "friends": [
+      {
+        "name": "alice",
+        "user_id": "111111111111111111",
+        "auto_reply": true,
+        "notes": "",
+        "aliases": []
+      },
+      {
+        "name": "Bob",
+        "user_id": "222222222222222222",
+        "auto_reply": false,
+        "notes": "add a short signature when writing to Bob",
+        "aliases": []
+      },
+      {
+        "name": "carol.k",
+        "user_id": "333333333333333333",
+        "auto_reply": true,
+        "notes": "",
+        "aliases": []
+      },
+      {
+        "name": "DaveTwo",
+        "user_id": "444444444444444444",
+        "auto_reply": false,
+        "notes": "",
+        "aliases": []
+      }
+    ],
+    "draft_when_not_auto": false,
+    "reply_delay_s": [
+      2,
+      8
+    ],
+    "quiet_hours": "",
+    "max_auto_replies_per_hour": 0,
+    "persona_effort": "high",
+    "persona_thinking": true,
+    "burst_wait_s": 2.5,
+    "bridge_poll_s": 2.5,
+    "bridge_watch_all": false,
+    "bridge_typing_cps": 14.0,
+    "bridge_park_after_s": 120.0,
+    "bridge_keep_running": false,
+    "bridge_extra_flags": [],
+    "bridge_max_sends_per_hour": 0,
+    "bridge_send_cap_v": 1,
+    "self_user_id": "",
+    "self_names": [
+      "Sam",
+      "sam123"
+    ],
+    "persona_model": "",
+    "auto_min_confidence": 0.6,
+    "draft_confirm_timeout_s": 45.0,
+    "speak_drafts": false
+  },
+  "tools": {
+    "image_provider": "ddg",
+    "safe_search": false,
+    "shazam_host": "shazam.p.rapidapi.com",
+    "music_listen_s": 5.0,
+    "music_default_source": "system",
+    "music_device": null
+  },
+  "vrchat": {
+    "chatbox_enabled": false,
+    "host": "127.0.0.1",
+    "port": 9000,
+    "show_typing": false,
+    "notify_sound": false,
+    "include_user": false,
+    "prefix": "",
+    "min_interval_s": 1.6,
+    "scroll_hold_s": 3.0,
+    "clear_after_s": 10.0,
+    "max_chars": 144,
+    "chatbox_translations": true,
+    "translation_tag": true
+  },
+  "music": {
+    "foobar_enabled": true,
+    "foobar_url": "http://localhost:9910/sse",
+    "foobar_playlist": "Connor",
+    "autostart_foobar": true
+  }
+}

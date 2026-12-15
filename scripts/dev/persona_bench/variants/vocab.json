@@ -1,0 +1,46 @@
+{
+ "variants": [
+  {
+   "name": "current_full",
+   "desc": "baseline: the owner's pipeline as it is now (master text, measured habits, notes, retrieved examples)",
+   "profile": "me",
+   "detail": "full"
+  },
+  {
+   "name": "combined_abc",
+   "desc": "baseline: the best of the ablation so far: rule 1 without its list of style words, the friend's lines tagged, the owner's newest 8 lines before the ask",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "rule1_plain",
+    "friend_marked",
+    "owner_lines_near"
+   ]
+  },
+  {
+   "name": "avoid_words",
+   "desc": "G: combined_abc + one line at the end of the uncached system block: '{me} almost never uses these words, so don't: ...', the casual words the owner's own pre-cut replies hardly contain (vocab.owner_avoid_words). Product change: generate.build_system gets a line computed from the owner's messages",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "rule1_plain",
+    "friend_marked",
+    "owner_lines_near",
+    "avoid_words"
+   ]
+  },
+  {
+   "name": "avoid_words_check",
+   "desc": "H: G + a reply that still has a listed word as a whole word is asked for once more with a note naming it; the second reply is kept, never an empty one. Product change: PersonaService._limit_laughter (or a sibling step after it) and generate (the check)",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "rule1_plain",
+    "friend_marked",
+    "owner_lines_near",
+    "avoid_words",
+    "avoid_words_check"
+   ]
+  }
+ ]
+}

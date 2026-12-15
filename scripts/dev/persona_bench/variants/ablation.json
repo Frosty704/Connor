@@ -1,0 +1,55 @@
+{
+ "variants": [
+  {
+   "name": "current_full",
+   "desc": "the owner's pipeline as it is now: master text, measured habits, notes, retrieved examples; the baseline of this experiment",
+   "profile": "me",
+   "detail": "full"
+  },
+  {
+   "name": "rule1_plain",
+   "desc": "A: rule 1 without its list of style words (length, casing, punctuation, slang, emoji, laughter): 'write it the way {me} would, matching their real lines below'. Product change: the OWN_LEAD text in generate.py",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "rule1_plain"
+   ]
+  },
+  {
+   "name": "friend_marked",
+   "desc": "B: the friend's lines in the chat kept but tagged '(friend)', and one note that only the ME lines show how ME writes. Product change: build_user_content in generate.py",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "friend_marked"
+   ]
+  },
+  {
+   "name": "owner_lines_near",
+   "desc": "C: the owner's newest 8 real lines of this chat (from the lines the prompt already shows, never the held-out reply) as a short block right before the reply instruction. Product change: build_user_content in generate.py",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "owner_lines_near"
+   ]
+  },
+  {
+   "name": "combined_abc",
+   "desc": "D: A, B and C together",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "rule1_plain",
+    "friend_marked",
+    "owner_lines_near"
+   ]
+  },
+  {
+   "name": "effort_medium",
+   "desc": "E: current_full with the reply model's effort at medium (thinking stays off). Product change: the owner's persona_effort setting, passed on by generate.request_options",
+   "profile": "me",
+   "detail": "full",
+   "effort": "medium"
+  }
+ ]
+}

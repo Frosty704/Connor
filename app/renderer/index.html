@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' file:; script-src 'self' file: http://127.0.0.1:*; style-src 'self' file: 'unsafe-inline'; img-src * data: blob: file:; media-src * data: blob:; connect-src ws://127.0.0.1:* http://127.0.0.1:*; font-src 'self' file: data:">
+  <title>Connor</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div id="window" class="window">
+    <div class="titlebar" id="titlebar">
+      <img class="ticon" src="../assets/icon-16.png" alt="">
+      <span class="tname">Connor</span>
+      <span class="tsub">&ndash; personal assistant</span>
+      <div class="tdrag"></div>
+      <div class="tbadges" id="tbadges"></div>
+      <div class="wctl" id="wctl">
+        <button class="capbtn" data-wc="minimize" title="Minimize">0</button>
+        <button class="capbtn" data-wc="maximize" title="Maximize">1</button>
+        <button class="capbtn close" data-wc="close" title="Close">r</button>
+      </div>
+    </div>
+    <div id="infobar" class="infobar hidden"></div>
+    <div class="sheet">
+      <div class="tabbar">
+        <div class="tabs" role="tablist" id="tabs"></div>
+        <div class="tabspin hidden" id="tabspin">
+          <button class="capbtn" title="Earlier tabs">3</button>
+          <button class="capbtn" title="More tabs">4</button>
+        </div>
+      </div>
+      <div class="tabpanel" id="panels"></div>
+    </div>
+    <div class="statusbar" id="statusbar"></div>
+  </div>
+  <div id="toasts"></div>
+</body>
+</html>

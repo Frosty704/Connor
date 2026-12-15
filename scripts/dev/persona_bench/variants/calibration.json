@@ -1,0 +1,43 @@
+{
+ "variants": [
+  {
+   "name": "current_full",
+   "desc": "the owner's pipeline as it is now: master text, measured habits, notes, retrieved examples; the baseline of this experiment",
+   "profile": "me",
+   "detail": "full"
+  },
+  {
+   "name": "current_full_calibrated",
+   "desc": "current_full plus the calibration block: the owner's measured rates (from their real replies before the cut) as plain numbers at the end of the system prompt",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "calibration"
+   ]
+  },
+  {
+   "name": "examples_only_calibrated",
+   "desc": "rules, chat and retrieved examples (no style description, no measured habits, no notes) plus the calibration block",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "no_profile_text",
+    "no_stats_brief",
+    "no_style_guidance",
+    "no_friend_notes",
+    "calibration"
+   ],
+   "drop_friend_notes": true
+  },
+  {
+   "name": "current_full_calibrated_sonnet",
+   "desc": "current_full_calibrated on claude-sonnet-5-5 (the owner's provider and every other setting unchanged)",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "calibration"
+   ],
+   "model": "claude-sonnet-5-5"
+  }
+ ]
+}

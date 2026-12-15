@@ -1,0 +1,19 @@
+{
+  "source": "builtin",
+  "applications": [
+    {
+      "app_key": "connor.assistant",
+      "launch_type": "binary",
+      "binary_path_windows": "../scripts/start-connor.cmd",
+      "arguments": "",
+      "is_dashboard_overlay": true,
+      "action_manifest_path": "actions.json",
+      "strings": {
+        "en_us": {
+          "name": "Connor",
+          "description": "Connor voice assistant overlay (panel, notifications, hand-frame camera)"
+        }
+      }
+    }
+  ]
+}

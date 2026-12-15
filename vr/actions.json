@@ -1,0 +1,123 @@
+{
+  "default_bindings": [
+    {
+      "controller_type": "frame_controller",
+      "binding_url": "bindings/frame_controller.json"
+    },
+    {
+      "controller_type": "knuckles",
+      "binding_url": "bindings/knuckles.json"
+    },
+    {
+      "controller_type": "oculus_touch",
+      "binding_url": "bindings/oculus_touch.json"
+    },
+    {
+      "controller_type": "vive_controller",
+      "binding_url": "bindings/vive_controller.json"
+    },
+    {
+      "controller_type": "generic",
+      "binding_url": "bindings/generic.json"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/connor/in/talk",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/connor/in/stop_speaking",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/connor/in/toggle_panel",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/connor/in/frame_mode",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/connor/in/grab_panel",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/connor/in/chatbox_talk",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/connor/in/pose_left",
+      "type": "pose",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/connor/in/pose_right",
+      "type": "pose",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/connor/in/skeleton_left",
+      "type": "skeleton",
+      "skeleton": "/skeleton/hand/left",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/connor/in/skeleton_right",
+      "type": "skeleton",
+      "skeleton": "/skeleton/hand/right",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/connor/out/haptic_left",
+      "type": "vibration",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/connor/out/haptic_right",
+      "type": "vibration",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/connor_frame/in/capture",
+      "type": "boolean",
+      "requirement": "optional"
+    }
+  ],
+  "action_sets": [
+    {
+      "name": "/actions/connor",
+      "usage": "leftright"
+    },
+    {
+      "name": "/actions/connor_frame",
+      "usage": "single"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/connor": "Connor assistant",
+      "/actions/connor_frame": "Connor hand-frame camera (active only while framing)",
+      "/actions/connor/in/talk": "Talk to Connor (hold)",
+      "/actions/connor/in/stop_speaking": "Stop Connor speaking",
+      "/actions/connor/in/toggle_panel": "Show / hide Connor panel",
+      "/actions/connor/in/frame_mode": "Show camera viewfinder (hold)",
+      "/actions/connor/in/grab_panel": "Grab / move panel (world mode)",
+      "/actions/connor/in/chatbox_talk": "Speak to VRChat chatbox (not Connor)",
+      "/actions/connor/in/pose_left": "Left hand pose",
+      "/actions/connor/in/pose_right": "Right hand pose",
+      "/actions/connor/in/skeleton_left": "Left hand skeleton (finger tracking)",
+      "/actions/connor/in/skeleton_right": "Right hand skeleton (finger tracking)",
+      "/actions/connor/out/haptic_left": "Left hand haptics",
+      "/actions/connor/out/haptic_right": "Right hand haptics",
+      "/actions/connor_frame/in/capture": "Take photo (shutter)"
+    }
+  ]
+}

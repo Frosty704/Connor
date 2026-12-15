@@ -1,0 +1,55 @@
+{
+  "steamvr": {
+    "requireHmd": false,
+    "forcedDriver": "null",
+    "activateMultipleDrivers": false,
+    "enableHomeApp": false,
+    "setInitialDefaultHomeApp": false,
+    "startMonitorFromAppLaunch": false,
+    "startDashboardFromAppLaunch": false,
+    "startOverlayAppsFromDashboard": false,
+    "startCompositorFromAppLaunch": true,
+    "mirrorView": 0,
+    "showLegacyMirrorView": false,
+    "enableSafeMode": false,
+    "neverKillProcesses": false,
+    "motionSmoothing": false
+  },
+  "driver_null": {
+    "enable": true,
+    "loadPriority": 999,
+    "serialNumber": "Connor Sandbox Null HMD",
+    "modelNumber": "Null Model Number",
+    "windowX": 0,
+    "windowY": 0,
+    "windowWidth": 1280,
+    "windowHeight": 720,
+    "renderWidth": 1024,
+    "renderHeight": 1024,
+    "secondsFromVsyncToPhotons": 0.01111111,
+    "displayFrequency": 90.0
+  },
+  "driver_lighthouse": { "enable": false },
+  "driver_oculus": { "enable": false },
+  "driver_oculus_legacy": { "enable": false },
+  "driver_vrlink": { "enable": false },
+  "driver_frame_hmd": { "enable": false },
+  "driver_frame_controller": { "enable": false },
+  "driver_deckard": { "enable": false },
+  "driver_indexhmd": { "enable": false },
+  "driver_indexcontroller": { "enable": false },
+  "driver_htc": { "enable": false },
+  "driver_prism": { "enable": false },
+  "driver_gamepad": { "enable": false },
+  "driver_tundra_labs": { "enable": false },
+  "driver_SmoothTracking": { "enable": false },
+  "driver_01spacecalibrator": { "enable": false },
+  "driver_questlhsync": { "enable": false },
+  "power": {
+    "autoLaunchSteamVROnButtonPress": false,
+    "powerOffOnExit": false
+  },
+  "dashboard": {
+    "enableDashboard": false
+  }
+}

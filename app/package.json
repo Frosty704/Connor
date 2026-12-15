@@ -1,0 +1,16 @@
+{
+  "name": "connor",
+  "version": "0.9.5",
+  "description": "Connor - personal desktop + VR assistant",
+  "main": "main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev"
+  },
+  "author": "frost",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "electron": "^45.2.1"
+  }
+}

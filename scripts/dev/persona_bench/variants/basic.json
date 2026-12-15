@@ -1,0 +1,45 @@
+{
+ "variants": [
+  {
+   "name": "a_full",
+   "desc": "the pipeline as it is: master text, measured habits, notes, retrieved examples",
+   "profile": "me",
+   "detail": "full"
+  },
+  {
+   "name": "b_card",
+   "desc": "the same with the short card instead of the master",
+   "profile": "me",
+   "detail": "card"
+  },
+  {
+   "name": "c_examples_only",
+   "desc": "rules, chat and retrieved examples; no style description, no measured habits, no notes",
+   "profile": "me",
+   "detail": "full",
+   "patches": [
+    "no_profile_text",
+    "no_stats_brief",
+    "no_style_guidance",
+    "no_friend_notes"
+   ],
+   "drop_friend_notes": true
+  },
+  {
+   "name": "d_bare",
+   "desc": "rules and chat only: no profile, no habits, no notes, no examples, no older moments",
+   "profile": "me",
+   "detail": "full",
+   "examples": 0,
+   "anchors": 0,
+   "patches": [
+    "no_profile_text",
+    "no_stats_brief",
+    "no_style_guidance",
+    "no_friend_notes",
+    "no_older_moments"
+   ],
+   "drop_friend_notes": true
+  }
+ ]
+}

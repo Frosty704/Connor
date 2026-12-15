@@ -1,0 +1,39 @@
+# runtimes / deps
+core/.venv/
+app/node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# user data, models, sandbox state (never commit)
+data/
+data/voices/
+*.connorvoice/
+models/
+tools/steamvr-sandbox/config/
+tools/steamvr-sandbox/logs/
+tools/chrome-for-testing/
+tools/translate/
+tools/nemo-speech/
+tools/gpt-sovits/
+tools/gpt-sovits.partial/
+tools/pocket-tts/
+tools/_downloads/
+*.log
+
+# personal message exports (never commit)
+*.html
+!app/**/*.html
+*.jsonl
+
+# editor / os
+.vscode/
+.idea/
+Thumbs.db
+
+.worktrees/
+dist/
+tools/mcp/
+modules/*/.deps/
+modules/.staging-*/
+modules-dev/

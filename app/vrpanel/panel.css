@@ -1,0 +1,145 @@
+/* VR panel (1024x1280, read at arm's length): bigger type, thicker bevels, no animations
+   (frames are sent only when something repaints). */
+:root {
+  --fs: 22px;
+  --card-fs: 22px;
+  --pix-fs: 16px;
+  --raised: inset -2px -2px var(--lo), inset 2px 2px var(--hi), inset -4px -4px var(--lo2), inset 4px 4px var(--hi2);
+  --pressed: inset 2px 2px var(--lo), inset -2px -2px var(--hi), inset 4px 4px var(--lo2), inset -4px -4px var(--hi2);
+  --sunken: inset 2px 2px var(--lo2), inset -2px -2px var(--hi), inset 4px 4px var(--lo), inset -4px -4px var(--hi2);
+  --shallow: inset 2px 2px var(--lo), inset -2px -2px var(--hi);
+  --text: #c8e2bc;
+  --text-dim: #8eaa83;
+}
+
+html, body { width: 1024px; height: 1280px; overflow: hidden; background: var(--bg0); }
+body { font: 22px/1.4 var(--read-font); }
+
+::-webkit-scrollbar { width: 28px; }
+::-webkit-scrollbar-button:single-button { width: 28px; height: 28px; }
+
+.panel {
+  position: relative; width: 1024px; height: 1280px;
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 10px 14px 14px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 2px var(--lo), inset 2px 2px 0 2px var(--hi), inset -2px -2px 0 2px var(--lo2);
+}
+
+/* header ------------------------------------------------------------ */
+.vhead {
+  display: flex; align-items: center; gap: 16px; flex: none;
+  height: 64px; padding: 0 16px 0 12px;
+  background: linear-gradient(90deg, var(--title-a) 0%, var(--title-b) 45%, var(--title-c) 100%);
+  color: var(--text-hi);
+}
+.vicon { width: 32px; height: 32px; image-rendering: pixelated; }
+.vname { font: 400 32px/1 var(--pixel); letter-spacing: 2px; }
+.vlamps { display: flex; gap: 18px; margin-left: auto; }
+.vl { display: inline-flex; align-items: center; gap: 8px; font: 400 16px/1 var(--pixel); text-transform: uppercase; color: var(--text-dim); }
+.vl .lamp { width: 20px; height: 20px; }
+.vl.on { color: var(--text-hi); }
+.vl.on .lamp { background: var(--lamp-on); box-shadow: inset 2px 2px var(--lamp-on-hi), inset -2px -2px var(--lamp-on-lo); }
+.vclock { font: 24px/1 var(--mono); color: var(--text); margin-left: 12px; }
+
+/* toasts ------------------------------------------------------------ */
+.vtoasts { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.vtoasts:empty { display: none; }
+.vtoast { display: flex; gap: 14px; align-items: center; padding: 12px 16px; background: var(--panel2); box-shadow: 0 0 0 2px var(--lo), var(--raised); }
+.vtoast .msgicon { width: 44px; height: 44px; font-size: 24px; }
+.vtoast .tt { font-weight: bold; color: var(--text-hi); }
+.vtoast.alarm, .vtoast.warn { background: var(--amber-bg); }
+.vtoast.error { background: var(--red-bg); }
+
+/* exchange ------------------------------------------------------------ */
+.exchange {
+  flex: none; max-height: 470px; overflow: hidden;
+  background: var(--field); box-shadow: var(--sunken); padding: 16px 20px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.idle { text-align: center; padding: 26px 0; }
+.idle-big { font-size: 30px; color: var(--text-hi); margin-bottom: 6px; }
+.who { display: block; font: 400 16px/1 var(--pixel); text-transform: uppercase; color: var(--text-dim); margin-bottom: 6px; }
+.bot .who { color: var(--accent); }
+.utt { font-size: 24px; color: var(--text); }
+.ans { font-size: 26px; line-height: 1.42; color: var(--text-hi); white-space: pre-wrap; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; }
+.tools { display: flex; flex-direction: column; gap: 4px; }
+.tools:empty { display: none; }
+.vtool { font: 18px/1.3 var(--mono); color: var(--text-dim); display: flex; gap: 10px; align-items: center; }
+.vtool .badge { height: 22px; font-size: 16px; line-height: 20px; }
+.partial { display: flex; gap: 12px; align-items: center; font-size: 24px; font-style: italic; color: var(--text); }
+.partial .lamp { width: 16px; height: 16px; }
+
+/* cards --------------------------------------------------------------- */
+.vcards { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
+.vcards .card { margin: 0; max-width: none; flex: none; box-shadow: 0 0 0 2px var(--lo), var(--raised); padding: 4px; }
+.vcards .card-cap { min-height: 40px; padding: 4px 12px; }
+.vcards .card .gallery { grid-template-columns: repeat(3, 1fr); }
+.vcards .card .gallery img { height: 9em; }
+.vcards .card .shot { max-height: 14em; }
+.vcards button.small { font-size: 18px; min-height: 40px; padding: 4px 16px; }
+/* discord draft: laser-friendly buttons */
+.vcards .ddraft .dbtns { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+.vcards .ddraft .dbtns button { min-height: 84px; font: 400 26px/1 var(--pixel); text-transform: uppercase; padding: 8px; }
+.vcards .ddraft .dbtns button.default { color: var(--accent); }
+.vcards .card .dconf .meter { height: 26px; width: 9em; }
+.vcards .card .bubble { padding: 8px 16px 10px; }
+/* live translation box: bigger subtitles + laser-friendly stop */
+.vcards .card .ltlog { max-height: 12em; }
+.vcards .card .lttr { font-size: 1.35em; }
+.vcards .card .ctmsg { max-height: 9em; }
+.vcards .card .ctask .dbtns button { min-height: 64px; font: 400 24px/1 var(--pixel); text-transform: uppercase; padding: 8px 20px; }
+.vcards .card .ltrans .dbtns button { min-height: 64px; font: 400 24px/1 var(--pixel); text-transform: uppercase; padding: 8px 20px; }
+/* song card: bigger cover + laser-friendly link buttons */
+.vcards .card .scover { width: 9em; height: 9em; }
+.vcards .card .slinks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.vcards .card .slinks button.small { min-height: 56px; font-size: 22px; }
+
+/* subtitles ------------------------------------------------------------ */
+.subs { flex: none; background: var(--subs-bg); box-shadow: var(--sunken); padding: 10px 20px 16px; }
+.subs-cap { color: var(--text-dim); margin-bottom: 4px; }
+.sorig { font-size: 22px; color: var(--text-dim); }
+.strans { font-size: 32px; line-height: 1.3; color: var(--subs-text); }
+.strans.partial-sub { color: var(--text); font-style: italic; }
+
+/* footer buttons ------------------------------------------------------ */
+.vfoot { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; flex: none; }
+.vbtn {
+  height: 104px; min-width: 0; padding: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  font: 22px var(--ui-font);
+}
+.vbtn:active:not(:disabled), .vbtn.on { padding: 10px 6px 6px 10px; }
+.vbtn .big { font: 400 32px/1 var(--pixel); color: var(--accent); text-transform: uppercase; }
+.vbtn .small { font-size: 18px; color: var(--text-dim); }
+.vbtn.talk.on { box-shadow: var(--pressed); background: var(--talk-on); }
+.vbtn.talk.on .big { color: var(--text-hi); }
+.vbtn.talk.latched { background-color: var(--talk-on);
+  background-image: repeating-conic-gradient(var(--talk-a) 0 25%, var(--talk-b) 0 50%); background-size: 4px 4px; }
+.vbtn .small { display: inline-flex; align-items: center; gap: 10px; }
+.vbtn .lamp { width: 16px; height: 16px; }
+.vbtn .lamp.on { background: var(--lamp-on); box-shadow: inset 2px 2px var(--lamp-on-hi), inset -2px -2px var(--lamp-on-lo); }
+
+/* confirm overlay ------------------------------------------------------ */
+.vconfirm { position: absolute; inset: 0; background: rgba(4, 6, 4, .78); display: flex; align-items: center; justify-content: center; padding: 40px; z-index: 50; }
+.vconfirm .dialog { width: 100%; box-shadow: 0 0 0 2px var(--lo), var(--raised); padding: 6px; }
+.vconfirm .caption { min-height: 48px; font-size: 24px; padding: 6px 14px; }
+.vconfirm .body { padding: 24px 26px; }
+.vconfirm .msgicon { width: 72px; height: 72px; font-size: 40px; box-shadow: inset 4px 4px var(--amber-hi), inset -4px -4px var(--amber-lo); }
+.vconfirm .ctitle { font-size: 30px; font-weight: bold; color: var(--text-hi); margin-bottom: 10px; }
+.vconfirm .cdetail { font: 22px/1.4 var(--mono); background: var(--field); box-shadow: var(--shallow); padding: 12px 14px; white-space: pre-wrap; max-height: 300px; overflow: hidden; }
+.vconfirm .meter { height: 26px; margin-top: 18px; padding: 4px; }
+.vconfirm .meter > div { background: repeating-linear-gradient(90deg, var(--amber) 0 14px, transparent 14px 18px); }
+.vconfirm .left { font-size: 20px; color: var(--text-dim); margin-top: 6px; }
+.vconfirm .cbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px; }
+.vconfirm .cbtns button { height: 130px; font: 400 48px/1 var(--pixel); text-transform: uppercase; }
+.vconfirm .cbtns .yes { color: var(--accent); }
+.vconfirm .cbtns .no { color: var(--danger-text); }
+/* optional third choice (e.g. "Always allow this session"): full-width row under Yes / No */
+.vconfirm .cbtns .extra { grid-column: 1 / -1; order: 3; height: 84px; font: 400 26px/1.1 var(--pixel); color: var(--amber); }
+
+.vconn {
+  position: absolute; left: 14px; right: 14px; bottom: 132px; z-index: 40;
+  padding: 12px 16px; background: var(--red-bg); color: var(--err-text); box-shadow: 0 0 0 2px var(--lo), var(--raised); font-size: 22px;
+}
