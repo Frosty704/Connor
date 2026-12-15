@@ -2,6 +2,17 @@
 
 Connor is a personal voice assistant for Windows that works on your desktop and inside SteamVR. Its reasoning runs on Claude by default, or on another provider you pick: DeepSeek, OpenRouter, OpenCode, Kimi, MiniMax, or a local Ollama or LM Studio server.
 
+## Screenshots
+
+All taken in demo mode with made-up data.
+
+| | |
+|---|---|
+| ![Chat, with a confirmation card waiting for yes or no](docs/images/chat-confirm.png)<br>Chat, with a confirmation card waiting for yes or no | ![The VR wrist panel with a confirmation open over a timer alert, the chat and live subtitles](docs/images/vr-panel.png)<br>The VR wrist panel with a confirmation open over a timer alert, the chat and live subtitles |
+| ![A weather card with the spoken question and reply captions under it, as shown in front of you in VR](docs/images/vr-card-and-caption.png)<br>A weather card with the spoken question and reply captions under it, as shown in front of you in VR | ![The VR tab: headset, controllers, panel placement and pop-ups](docs/images/vr-settings.png)<br>The VR tab: headset, controllers, panel placement and pop-ups |
+| ![Voices, where Connor can speak in another character's style](docs/images/voices.png)<br>Voices, where Connor can speak in another character's style | ![Teach it from messages, which builds a voice from a message log you import](docs/images/teach-from-messages.png)<br>Teach it from messages, which builds a voice from a message log you import |
+| ![The Modules tab, with Song ID and Live translation open](docs/images/modules.png)<br>The Modules tab, with Song ID and Live translation open | ![Timers, stopwatches and the Remember things on its own setting in the Memory tab](docs/images/memory.png)<br>Timers, stopwatches and the Remember things on its own setting in the Memory tab |
+
 ```
 ┌──────────── Electron app (app/) ───────────┐        ┌──────────── Python core (core/connor) ────────────┐
 │ Desktop window (retro dark-green UI)       │◄─WS──► │ agent/   LLM streaming + tool loop + memory        │

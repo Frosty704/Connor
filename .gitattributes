@@ -2,3 +2,4 @@
 scripts/dev export-ignore
 AGENTS.md export-ignore
 .gitattributes export-ignore
+docs/images export-ignore
