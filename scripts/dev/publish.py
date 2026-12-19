@@ -14,7 +14,7 @@ Order of checks (the first failure stops the run, nothing is changed before the 
   1. version from core\\connor\\__init__.py; HEAD is not on `public`; the work tree is clean (tools/obs untracked is ok)
   2. HEAD's commit message isn't mid-work (wip, fixup!, squash!, tmp, checkpoint ...)
   3. `public`'s tree equals HEAD^{tree}: say so and stop (if that snapshot isn't on the remote yet, --push pushes it)
-  4. privacy gate: `git grep` of HEAD's tree for data\\private_terms.txt, 'gmail.com' and the owner's own email (read at
+  4. privacy gate: `git grep` of HEAD's tree for data\\private_terms.txt (fixed strings), any Gmail address and the owner's own email (read at
      run time from `git config user.email` and HEAD's author email: the full address and the part before the @; the
      GitHub noreply address is skipped; none of it is stored in this file) must find nothing
      (prints counts only; a missing private_terms.txt refuses, the scan didn't run). It runs only when something would
@@ -93,15 +93,21 @@ def _escape(s: str) -> str:
 
 
 def email_terms(root: Path) -> list[str]:
-    """The owner's email as git grep -E terms: the full address and the part before the @ (3+ chars), from the repo's
-    effective `git config user.email` and HEAD's author email. The GitHub noreply address is skipped."""
+    """The owner's email as git grep -E terms: the full address and the part before the @ (3+ chars, and again without
+    trailing digits), from the repo's effective `git config user.email` and every author address in the local history
+    (an address once used stays a term after the identity changes). The GitHub noreply address is skipped."""
     found: list[str] = []
-    for cmd in (["config", "user.email"], ["log", "-1", "--format=%ae"]):
+    addrs: list[str] = []
+    for cmd in (["config", "user.email"], ["log", "--all", "--format=%ae"]):
         r = run(["git", *cmd], root)
-        addr = r.stdout.strip() if r.returncode == 0 else ""
+        for a in (r.stdout.splitlines() if r.returncode == 0 else []):
+            if a.strip() and a.strip() not in addrs:
+                addrs.append(a.strip())
+    for addr in addrs:
         if "@" not in addr or addr.lower().endswith("@users.noreply.github.com") or addr.lower() == NOREPLY_EMAIL.lower():
             continue
-        for t in (addr, addr.split("@", 1)[0]):
+        local = addr.split("@", 1)[0]
+        for t in (addr, local, local.rstrip("0123456789")):
             if (t == addr or len(t) >= 3) and _escape(t) not in found:
                 found.append(_escape(t))
     return found
@@ -113,8 +119,9 @@ def privacy_gate(root: Path, terms_file: Path) -> None:
     terms = [t.strip() for t in terms_file.read_text(encoding="utf-8").splitlines()
              if t.strip() and not t.startswith("#")]
     mine = email_terms(root)
-    own, builtin, email = grep_count(root, terms), grep_count(root, list(BUILTIN_TERMS)), grep_count(root, mine)
-    print(f"privacy gate: {len(terms)} terms from {terms_file.name}: {own} files; gmail.com: {builtin} files; "
+    own = grep_count(root, terms, fixed=True)          # the file's lines are words, not patterns: -F, so 'a.c' never matches 'abc'
+    builtin, email = grep_count(root, list(BUILTIN_TERMS)), grep_count(root, mine)
+    print(f"privacy gate: {len(terms)} terms from {terms_file.name}: {own} files; Gmail addresses: {builtin} files; "
           f"your email ({len(mine)} terms): {email} files")
     if own or builtin or email:
         raise Refuse("HEAD's tree has private terms (the files are not listed on purpose): find them with the terms "

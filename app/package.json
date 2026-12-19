@@ -1,6 +1,6 @@
 {
   "name": "connor",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "description": "Connor - personal desktop + VR assistant",
   "main": "main/main.js",
   "private": true,

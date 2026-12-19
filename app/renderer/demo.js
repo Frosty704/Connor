@@ -894,7 +894,7 @@ function moduleMocks(conn, settings) {
         tools: DEMO_WEATHER_TOOLS };
     }
     if (s.transport === 'stdio') {
-      return { ...base(s), state: 'connected', led: 'on', text: 'Connected · 7 tools', server: { name: 'notes-server', version: '0.9.5' },
+      return { ...base(s), state: 'connected', led: 'on', text: 'Connected · 7 tools', server: { name: 'notes-server', version: '0.9.6' },
         tools: DEMO_NOTES_TOOLS, pid: 21468 };
     }
     return { ...base(s), state: 'error', led: 'err', text: 'Error', error: 'HTTP 401: the server refused the credentials',
@@ -907,7 +907,7 @@ function moduleMocks(conn, settings) {
     description: 'Play, queue, search and control music in foobar2000 through its foo_ai component.',
     preset: { name: 'foobar2000', url: 'http://localhost:9910/sse', transport: 'sse', enabled: true, confirm: 'all',
       integration: 'foobar2000', integration_settings: { playlist: 'Connor', autostart: true } } }] }));
-  let installed = [{ package: 'notes-mcp-server', version: '0.9.5', folder: 'notes-mcp-server', name: 'notes', command: 'node',
+  let installed = [{ package: 'notes-mcp-server', version: '0.9.6', folder: 'notes-mcp-server', name: 'notes', command: 'node',
     args: [DEMO_NOTES_BIN] }];
   conn.mock('mcp_servers.installed', () => ({ packages: installed, dir: 'C:\\Connor\\tools\\mcp' }));
   conn.mock('mcp_servers.uninstall', d => { installed = installed.filter(p => p.folder !== d.folder); return { ok: true, packages: installed }; });
@@ -4622,7 +4622,7 @@ export function runDemo(ctx) {
   });
   chatsMocks(conn);
 
-  conn.inject('hello', { client_id: 'demo', version: '0.9.5', state: demoState(), settings: JSON.parse(JSON.stringify(settings)), service_errors: {},
+  conn.inject('hello', { client_id: 'demo', version: '0.9.6', state: demoState(), settings: JSON.parse(JSON.stringify(settings)), service_errors: {},
     modules: demoModuleList(settings) });
   if (variant() === 'check') setTimeout(() => runChecks(ctx), 900);
   if (variant() === 'tabs-many') setTimeout(() => manyTabs(store), 300);
@@ -4955,7 +4955,7 @@ function interpreterMocks(conn, device) {
 export function runPanelDemo(conn) {
   for (const t of ['talk.press', 'talk.release', 'ptt.start', 'ptt.stop', 'ptt.toggle', 'tts.stop', 'chat.cancel', 'confirm.respond', 'vr.panel.mode', 'vr.recenter']) conn.mock(t, () => ({ ok: true }));
   const cards = demoCards();
-  conn.inject('hello', { client_id: 'demo', version: '0.9.5', state: demoState(), settings: demoSettings(), service_errors: {} });
+  conn.inject('hello', { client_id: 'demo', version: '0.9.6', state: demoState(), settings: demoSettings(), service_errors: {} });
   conn.inject('chat.user', { turn_id: 't1', text: "What's the weather tomorrow, and how's Bitcoin?", images: [] });
   conn.inject('chat.tool', { turn_id: 't1', tool_id: 'u1', name: 'weather', status: 'done', summary: 'Seattle' });
   conn.inject('card', { card_id: 'c1', turn_id: 't1', ...cards[2] });

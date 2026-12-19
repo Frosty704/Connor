@@ -254,7 +254,7 @@ async def test_no_deferred_tools_means_no_search_tool(core, monkeypatch):
 
 
 async def test_a_provider_that_refused_the_search_tool_gets_every_tool(core, catalog):
-    """The only way out now (the setting is gone): _recover_from_400 marks the provider."""
+    """The only way out now (the setting is gone): _recover_from_refusal marks the provider."""
     a = await make_agent(core, [])
     a._tool_search_failed.add("opencode_go")
     tools = a._tool_params(core.settings.s, agent_mod.llm.ref(*LOCAL))

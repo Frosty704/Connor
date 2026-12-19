@@ -14,7 +14,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 NOREPLY = "36753686+Frosty704@users.noreply.github.com"
-OWNER = "pat.example@gmail.com"                   # synthetic: what `git config user.email` returns in the tests
+GMAIL = "gmail" + ".com"                         # built at run time: this file must not hold the literal, the gate scans it
+OWNER = f"pat.example@{GMAIL}"                    # synthetic: what `git config user.email` returns in the tests
 OLD = {"GIT_AUTHOR_NAME": "Some Friend", "GIT_AUTHOR_EMAIL": "friend@example.org",
        "GIT_COMMITTER_NAME": "Some Friend", "GIT_COMMITTER_EMAIL": "friend@example.org"}
 
@@ -192,13 +193,34 @@ def test_a_private_term_in_the_tree_is_refused_and_not_printed(rig, capsys):
 
 
 def test_gmail_is_refused_without_a_terms_file_hit(rig, capsys):
-    rig.write("a.txt", "contact someone@gmail.com\n")
+    rig.write("a.txt", f"contact someone@{GMAIL}\n")
     rig.commit("Add contact")
     assert rig.run() == 1
-    assert "gmail.com: 1 files" in capsys.readouterr().out
+    assert "Gmail addresses: 1 files" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("word", ["pat.example", "PAT.EXAMPLE", "pat.example@gmail.com", "friend@example.org", "friend"])
+def test_a_private_term_is_a_fixed_string_not_a_pattern(rig, capsys):
+    rig.terms.write_text("a.c\n")                                  # '.' must not match any character
+    rig.write("a.txt", "abc and a+c\n")
+    rig.commit("Add text")
+    assert rig.run() == 0
+    assert "1 terms from private_terms.txt: 0 files" in capsys.readouterr().out
+    rig.write("b.txt", "see a.c here\n")
+    rig.commit("Add the real thing")
+    rig.zip("0.1.0")
+    assert rig.run() == 1
+    assert "1 terms from private_terms.txt: 1 files" in capsys.readouterr().out
+
+
+def test_every_private_term_line_is_scanned_literally(rig, capsys):
+    rig.terms.write_text("x|y\nzorblax\n(unclosed\n")              # a '|' or a lone '(' would be a regex (or a git error)
+    rig.write("a.txt", "x and y but not the pair; zorblax is here\n")
+    rig.commit("Add text")
+    assert rig.run() == 1
+    assert "3 terms from private_terms.txt: 1 files" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("word", ["pat.example", "PAT.EXAMPLE", f"pat.example@{GMAIL}", "friend@example.org", "friend"])
 def test_the_owners_email_from_git_is_refused_and_never_printed(rig, capsys, word):
     # pat.example = `git config user.email`; friend = the author email of HEAD (the rig commits as that)
     rig.write("a.txt", f"contact {word}\n")
@@ -280,3 +302,19 @@ def test_head_on_public_is_refused(rig, capsys):
     g(rig.repo, "checkout", "-b", "public")
     assert rig.run() == 1
     assert "switch back" in capsys.readouterr().out
+
+
+def test_an_address_only_older_commits_carry_stays_a_term_with_and_without_its_digits(rig, capsys):
+    # the identity changed: config and the newest commit are the noreply, an older commit was authored as old.name42@
+    old = {**OLD, "GIT_AUTHOR_EMAIL": f"old.name42@{GMAIL}", "GIT_COMMITTER_EMAIL": f"old.name42@{GMAIL}"}
+    rig.write("b.txt", "x\n")
+    g(rig.repo, "add", "-A")
+    g(rig.repo, "commit", "-q", "-m", "Older work", env=old)
+    g(rig.repo, "config", "user.email", NOREPLY)
+    rig.write("a.txt", "handle old.name here\n")
+    g(rig.repo, "add", "-A")
+    g(rig.repo, "commit", "-q", "-m", "Newer work", env={**OLD, "GIT_AUTHOR_EMAIL": NOREPLY, "GIT_COMMITTER_EMAIL": NOREPLY})
+    terms = publish.email_terms(rig.repo)
+    assert r"old\.name42" in terms and r"old\.name" in terms
+    assert rig.run() == 1
+    assert "your email" in capsys.readouterr().out

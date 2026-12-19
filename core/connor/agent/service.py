@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from typing import Any
 
@@ -30,6 +31,10 @@ from .memory_review import MemoryReview
 from .prompts import build_system, classify_yes_no
 
 log = logging.getLogger(__name__)
+
+# A refusal that names the deferred-tool / tool-search feature: a 400 ("deferred_tools is not supported") or
+# OpenRouter's 403 permission_error ("Deferred-tool protocol is unavailable for this workspace").
+DEFERRED_REFUSAL = re.compile(r"deferred[-_ ]?tools?|tool[-_ ]?search|defer[-_ ]?loading", re.I)
 
 _sdk_lock = threading.Lock()
 
@@ -162,6 +167,7 @@ class AgentService:
         # accept, and these catch the rest. Server tool generations refused, past the end means none.
         self._server_tools_idx: dict[str, int] = {}
         self._tool_search_failed: set[str] = set()
+        self._portable_refused: set[str] = set()      # providers whose own (portable) tool search refused us: Connor's own
         self._effort_failed: set[str] = set()
         # Local tool search (local_search.py): per provider, the tools the next turn starts with. Only
         # names, only tools the model used, at most local_search.CARRY; cleared with the conversation.
@@ -280,22 +286,37 @@ class AgentService:
         """The provider's own (server-side) tool search flags the rarely-used tools. A provider without one
         has Connor's own instead: _local_defers."""
         return bool(getattr(s.llm, "tool_search", False) and llm.supports_tool_search(model)
-                    and llm.provider_id(model) not in self._tool_search_failed)
+                    and llm.provider_id(model) not in self._tool_search_failed
+                    and llm.provider_id(model) not in self._portable_refused)
+
+    def _local_search_mode(self, model) -> bool:
+        """Is this provider on Connor's own tool search, whatever the settings say: it has no server search, or
+        its portable one was refused (_portable_refused)? The ones that never change under a turn's feet."""
+        return bool(llm.local_tool_search(model)
+                    or (llm.tool_search_mode(model) == "portable" and llm.provider_id(model) in self._portable_refused))
 
     def _local_defers(self, s, model) -> bool:
-        """Connor's own tool search (local_search.py), for a provider with none of its own. Never together
-        with _defers. A 400 that names tool search (_recover_from_400) turns it off for that provider."""
-        return bool(getattr(s.llm, "tool_search", False) and llm.local_tool_search(model)
+        """Connor's own tool search (local_search.py), for a provider with none of its own (or whose own was
+        refused). Never together with _defers. A refusal that names tool search (_recover_from_refusal) turns
+        it off for that provider: every tool is sent."""
+        return bool(getattr(s.llm, "tool_search", False) and self._local_search_mode(model)
                     and llm.provider_id(model) not in self._tool_search_failed)
 
-    def _recover_from_400(self, model, error: str) -> bool:
-        """A 400 about something optional: leave it out for this provider from now on. -> try again?
-        The provider table should prevent these; this is the safety net for what it can't know."""
+    def _recover_from_refusal(self, model, error: str, status: int = 400) -> bool:
+        """The provider refused something optional (a 400, or a 403 that names deferred tools): leave it out
+        for this provider from now on. -> try again? The provider table should prevent these; this is the
+        safety net for what it can't know. Only a 400 can be about the other options."""
         pid = llm.provider_id(model)
-        if pid not in self._tool_search_failed and any(w in error for w in ("tool_search", "defer_loading", "deferred_tools")):
-            log.warning("%s rejected tool search, sending all tools instead: %s", pid, llm.redact(error))
-            self._tool_search_failed.add(pid)
+        if pid not in self._tool_search_failed and DEFERRED_REFUSAL.search(error):
+            if llm.tool_search_mode(model) == "portable" and pid not in self._portable_refused:
+                log.warning("%s refused its own tool search, using Connor's own instead: %s", pid, llm.redact(error))
+                self._portable_refused.add(pid)
+            else:
+                log.warning("%s rejected tool search, sending all tools instead: %s", pid, llm.redact(error))
+                self._tool_search_failed.add(pid)
             return True
+        if status != 400:
+            return False
         idx = self._server_tools_idx.get(pid, 0)
         if idx < len(llm.provider(model).server_tools) and ("web_search" in error or "web_fetch" in error):
             log.warning("%s rejected a server tool version, falling back: %s", pid, llm.redact(error))
@@ -483,13 +504,14 @@ class AgentService:
                 try:
                     final = await self._stream_once(client, model, s, system, tools, messages,
                                                      turn_id, reply, spoken_parts, smart, trace)
-                except anthropic.BadRequestError as e:
-                    if not stripped_thinking and "signature" in str(e) and "thinking" in str(e):
+                except (anthropic.BadRequestError, anthropic.PermissionDeniedError) as e:
+                    if isinstance(e, anthropic.BadRequestError) and not stripped_thinking \
+                            and "signature" in str(e) and "thinking" in str(e):
                         log.warning("thinking block rejected; retrying without earlier thinking: %s", llm.redact(e))
                         turn_msgs[:] = _strip_thinking(turn_msgs)
                         stripped_thinking = True
                         continue
-                    if self._recover_from_400(model, str(e)):
+                    if self._recover_from_refusal(model, str(e), e.status_code):
                         continue
                     raise
                 if first_token_ms is None:
@@ -510,7 +532,7 @@ class AgentService:
                     turn_msgs.append({"role": "user", "content": list(results)})
                     if any(_routes_to_smart(registry.tools.get(b.name), s.llm) for b in tool_uses) \
                             and llm.smart(s).provider == llm.provider_id(model) \
-                            and llm.local_tool_search(llm.smart(s)) == llm.local_tool_search(model):
+                            and self._local_search_mode(llm.smart(s)) == self._local_search_mode(model):
                         # same provider only: thinking blocks can't be replayed across providers; and the
                         # same tool search mode, or the tools in the next request would change under the turn
                         smart_client = self.client(llm.smart(s))

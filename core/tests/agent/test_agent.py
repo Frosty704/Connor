@@ -476,15 +476,74 @@ async def test_a_local_server_gets_no_cache_control_anywhere(core):
     assert "cache_control" not in json.dumps([call["tools"], call["system"], call["messages"]], default=str)
 
 
-async def test_rejected_tool_search_falls_back_for_that_provider_only(core):
+def forbidden(message):
+    import anthropic
+    import httpx2
+    return anthropic.PermissionDeniedError(message, response=httpx2.Response(403, request=httpx2.Request("POST", "http://x")), body=None)
+
+
+DEFERRED_403 = ("Deferred-tool protocol is unavailable for this workspace. (request_id: gen-1, "
+                "path: /api/v1/messages, type: permission_error)")
+
+
+def tool_names(call):
+    return [t.get("name") or t.get("type") for t in call["tools"]]
+
+
+async def test_rejected_tool_search_falls_back_to_connors_own_for_that_provider_only(core):
+    """A 400 in the old wording: the provider's server-side search goes, Connor's own search takes over."""
     a = await provider_agent(core, [{**OK_TURN, "raises": bad_request("deferred_tools is not supported")}, dict(OK_TURN)], "openrouter", "vendor/model")
     await a.submit("hi")
     await a._task
     calls = a._client.messages.calls
     assert len(calls) == 2 and "extra_body" in calls[0] and "extra_body" not in calls[1]
     assert not any(t.get("defer_loading") for t in calls[1]["tools"])
-    assert a._tool_search_failed == {"openrouter"}
+    assert tool_names(calls[1])[-1] == "tool_search" and "echo_test" not in tool_names(calls[1])
+    assert a._portable_refused == {"openrouter"} and a._tool_search_failed == set()
     assert any(t.get("defer_loading") for t in a._tool_params(core.settings.s, agent_mod.llm.ref("anthropic", "claude-haiku-5-5")))
+
+
+async def test_a_403_that_refuses_the_deferred_tool_protocol_falls_back_to_connors_own_search(core, caplog):
+    """OpenRouter refuses `deferred_tools` per workspace with a 403 permission_error."""
+    a = await provider_agent(core, [{**OK_TURN, "raises": forbidden(DEFERRED_403)}, dict(OK_TURN), dict(OK_TURN)], "openrouter", "vendor/model")
+    with caplog.at_level("WARNING"):
+        await a.submit("hi")
+        await a._task
+        await a.submit("again")
+        await a._task
+    calls = a._client.messages.calls
+    assert len(calls) == 3                                     # 403, the retry, then the next turn: no second 403
+    assert "extra_body" in calls[0] and tool_names(calls[0])[-1] == "tool_search_tool_bm25"
+    for c in calls[1:]:
+        assert "extra_body" not in c and tool_names(c)[-1] == "tool_search" and "echo_test" not in tool_names(c)
+        assert not any(t.get("defer_loading") for t in c["tools"])
+    assert not [d for t, d in core.events if t == "chat.error"]
+    assert a._portable_refused == {"openrouter"} and a._tool_search_failed == set()
+    warned = [r.getMessage() for r in caplog.records if "openrouter" in r.getMessage() and "tool search" in r.getMessage()]
+    assert len(warned) == 1
+
+
+async def test_a_second_refusal_of_tool_search_sends_every_tool(core):
+    """The local search itself refused (the old safety net): all tools, as before."""
+    a = await provider_agent(core, [{**OK_TURN, "raises": forbidden(DEFERRED_403)},
+                                    {**OK_TURN, "raises": bad_request("tools.9.tool_search: unknown")}, dict(OK_TURN)],
+                             "openrouter", "vendor/model")
+    await a.submit("hi")
+    await a._task
+    calls = a._client.messages.calls
+    assert len(calls) == 3 and "tool_search" not in tool_names(calls[2]) and "echo_test" in tool_names(calls[2])
+    assert a._tool_search_failed == {"openrouter"} and not [d for t, d in core.events if t == "chat.error"]
+
+
+@pytest.mark.parametrize("message", ["Key limit exceeded (monthly limit).", "Your input was flagged by moderation.",
+                                     "Web search is unavailable for this workspace."])
+async def test_an_unrelated_403_is_not_swallowed(core, message):
+    a = await provider_agent(core, [{**OK_TURN, "raises": forbidden(message)}, dict(OK_TURN)], "openrouter", "vendor/model")
+    await a.submit("hi")
+    await a._task
+    assert len(a._client.messages.calls) == 1
+    err = [d for t, d in core.events if t == "chat.error"][0]
+    assert "OpenRouter" in err["error"] and a._portable_refused == set() and a._tool_search_failed == set()
 
 
 async def test_rejected_server_tools_step_down_then_go(core):
