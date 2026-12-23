@@ -104,6 +104,11 @@ const DEMO_PROVIDERS = [
   provider('ollama', 'Ollama', 'http://localhost:11434', 'ollama_api_key', { key_optional: true, needs_key: false, url_editable: true, key_note: 'Only for Ollama’s cloud, https://ollama.com as the address. A local server needs none.', note: 'Runs on this PC. The model has to be pulled first.' }),
   provider('lmstudio', 'LM Studio', 'http://localhost:1234', '', { needs_key: false, url_editable: true, where: '', note: 'Runs on this PC. Start its local server first.' }),
 ];
+// ?demo=providers has keys for what it shows as tested; ?demo=nokey is a first run, with no provider key at all
+for (const p of DEMO_PROVIDERS) {
+  if (variant() === 'providers' && (p.id === 'openrouter' || p.id === 'kimi')) Object.assign(p, { key_set: true, key_hint: '…3b7e' });
+  if (variant() === 'nokey') Object.assign(p, { key_set: false, key_hint: null });
+}
 const listed = (id, images = null, tools = null, name = id) => ({ id, name, images, tools, tool_search: null });
 const DEMO_MODELS = {
   anthropic: [listed('claude-haiku-5-5'), listed('claude-sonnet-5-5'), listed('claude-opus-5-5'), listed('claude-fable-5-1')],
@@ -894,7 +899,7 @@ function moduleMocks(conn, settings) {
         tools: DEMO_WEATHER_TOOLS };
     }
     if (s.transport === 'stdio') {
-      return { ...base(s), state: 'connected', led: 'on', text: 'Connected · 7 tools', server: { name: 'notes-server', version: '0.9.6' },
+      return { ...base(s), state: 'connected', led: 'on', text: 'Connected · 7 tools', server: { name: 'notes-server', version: '0.9.7' },
         tools: DEMO_NOTES_TOOLS, pid: 21468 };
     }
     return { ...base(s), state: 'error', led: 'err', text: 'Error', error: 'HTTP 401: the server refused the credentials',
@@ -907,7 +912,7 @@ function moduleMocks(conn, settings) {
     description: 'Play, queue, search and control music in foobar2000 through its foo_ai component.',
     preset: { name: 'foobar2000', url: 'http://localhost:9910/sse', transport: 'sse', enabled: true, confirm: 'all',
       integration: 'foobar2000', integration_settings: { playlist: 'Connor', autostart: true } } }] }));
-  let installed = [{ package: 'notes-mcp-server', version: '0.9.6', folder: 'notes-mcp-server', name: 'notes', command: 'node',
+  let installed = [{ package: 'notes-mcp-server', version: '0.9.7', folder: 'notes-mcp-server', name: 'notes', command: 'node',
     args: [DEMO_NOTES_BIN] }];
   conn.mock('mcp_servers.installed', () => ({ packages: installed, dir: 'C:\\Connor\\tools\\mcp' }));
   conn.mock('mcp_servers.uninstall', d => { installed = installed.filter(p => p.folder !== d.folder); return { ok: true, packages: installed }; });
@@ -3607,9 +3612,72 @@ async function runChecks(ctx) {
     const smartPick = genPage.querySelector('[data-picker="llm.smart_model"]');
     const [fastProv, fastModel] = fastPick.querySelectorAll('select');
     ok('both models have a picker', shown(fastPick) && shown(smartPick));
-    ok('every provider is offered', [...fastProv.options].map(o => o.value).join() === DEMO_PROVIDERS.map(p => p.id).join());
     ok('it shows the saved model', fastProv.value === store.get('llm.fast_provider') && fastModel.value === store.get('llm.fast_model'));
     const pickWas = { provider: store.get('llm.fast_provider'), model: store.get('llm.fast_model') };
+    // only providers that can be used; a key added or removed reaches every open picker at once
+    const offered = sel => [...sel.options].map(o => o.value).join();
+    const keyLine = pick => { const n = pick.querySelector('[data-note=key]'); return n && shown(n) ? n.querySelector('span').textContent : ''; };
+    const setKey = async (name, value) => { await ctx.conn.request('secrets.set', { name, value }); await wait(150); };
+    const [smartProv, smartModel] = smartPick.querySelectorAll('select');
+    const smartCustom = smartPick.querySelector('input[type=text]');
+    const smartWas = { provider: store.get('llm.smart_provider'), model: store.get('llm.smart_model') };
+    ok('only providers that can be used are offered', offered(fastProv) === 'anthropic,ollama,lmstudio', offered(fastProv));
+    ok('no line while the saved provider has its key', !keyLine(fastPick) && !keyLine(smartPick), keyLine(fastPick));
+    const keyBefore = snap();
+    await setKey('anthropic_api_key', '');
+    const marked = fastProv.selectedOptions[0];
+    ok('the saved provider stays, marked and not choosable', fastProv.value === 'anthropic' && marked.textContent === 'Anthropic (no key)' && marked.disabled
+      && offered(fastProv) === 'anthropic,ollama,lmstudio', `${fastProv.value} ${marked && marked.textContent}`);
+    const bare = 'No key is set for Anthropic. Add a key in the Keys tab, or pick a provider that needs none.';
+    ok('with no key anywhere the line says to add one', keyLine(fastPick) === bare && keyLine(smartPick) === bare, keyLine(fastPick));
+    ok('removing a key changes no setting', changed(keyBefore, snap()).length === 0, changed(keyBefore, snap()).join());
+    // someone who only runs models on this PC has no key anywhere, and nothing to be told about
+    await ctx.conn.request('settings.update', { patch: { llm: { fast_provider: 'ollama' } } });
+    await wait(150);
+    ok('with no key anywhere and Fast on a local server no line shows', fastProv.value === 'ollama' && !keyLine(fastPick), `${fastProv.value} ${keyLine(fastPick)}`);
+    await ctx.conn.request('settings.update', { patch: { llm: { fast_provider: pickWas.provider } } });
+    await wait(150);
+    await setValue(smartModel, '__custom__');
+    smartCustom.value = 'claude-half-typ';
+    smartCustom.focus();
+    fire(smartCustom, 'input');
+    demoCalls.length = 0;
+    await setKey('openrouter_api_key', 'sk-demo-0000');
+    ok('a new key reaches every open picker at once', offered(fastProv) === 'anthropic,openrouter,ollama,lmstudio' && offered(smartProv) === offered(fastProv)
+      && offered(page('advanced').querySelector('[data-picker="modules.discord.persona_model"] select')) === ',openrouter,ollama,lmstudio', offered(fastProv));
+    ok('and the model lists are asked again', demoCalls.some(([c, d]) => c === 'models' && d.provider === 'anthropic'), JSON.stringify(demoCalls));
+    ok('a half-typed custom ID stays', smartCustom.value === 'claude-half-typ' && shown(smartCustom) && smartModel.value === '__custom__' && document.activeElement === smartCustom,
+      `${smartCustom.value} ${smartModel.value}`);
+    ok('the line says to add this key or pick another', keyLine(fastPick) === 'No key is set for Anthropic. Add it in the Keys tab, or pick another provider.', keyLine(fastPick));
+    store._set('settings', { ...store.settings });             // any setting changing redraws the pickers too
+    await wait(120);
+    ok('a settings change keeps it too', smartCustom.value === 'claude-half-typ' && shown(smartCustom), smartCustom.value);
+    smartCustom.value = '';
+    smartCustom.blur();
+    const keysBtn = fastPick.querySelector('[data-note=key] button');
+    if (keysBtn) keysBtn.click();
+    await wait(150);
+    ok('the line’s button opens the Keys tab', page('keys').classList.contains('active'));
+    switchTab('general');
+    await wait(150);
+    // Fast moved to a keyed provider while Smart's has none still moves Smart
+    await setValue(fastProv, 'openrouter');
+    await wait(150);
+    ok('Smart follows Fast off a keyless provider', store.get('llm.smart_provider') === 'openrouter' && store.get('llm.smart_model') === store.get('llm.fast_model'),
+      `${store.get('llm.smart_provider')} ${store.get('llm.smart_model')}`);
+    ok('once left, the keyless one is gone', offered(fastProv) === 'openrouter,ollama,lmstudio' && offered(smartProv) === offered(fastProv) && !keyLine(fastPick), offered(fastProv));
+    await setKey('openrouter_api_key', '');
+    ok('a removed key is marked at once', fastProv.selectedOptions[0].textContent === 'OpenRouter (no key)' && !!keyLine(smartPick), offered(fastProv));
+    for (const name of ['anthropic_api_key', 'openrouter_api_key', 'moonshot_api_key']) await setKey(name, 'sk-demo-8f2a');
+    await setValue(smartProv, smartWas.provider);
+    await wait(150);
+    await setValue(smartModel, smartWas.model);
+    await setValue(fastProv, pickWas.provider);
+    await wait(150);
+    await setValue(fastModel, pickWas.model);
+    await wait(150);
+    ok('keys back, both models back', store.get('llm.fast_provider') === pickWas.provider && store.get('llm.fast_model') === pickWas.model
+      && store.get('llm.smart_provider') === smartWas.provider && store.get('llm.smart_model') === smartWas.model);
     kBefore = snap();
     await setValue(fastProv, 'openrouter');
     await wait(120);
@@ -3641,6 +3709,51 @@ async function runChecks(ctx) {
     await wait(120);
     ok('refresh asks for a new list', demoCalls.some(([c, d]) => c === 'models' && d.refresh === true), JSON.stringify(demoCalls));
 
+    // "Custom model ID…" left empty: the saved model comes back, without breaking what is clicked next
+    const chooseCustom = async () => { fastModel.focus(); await setValue(fastModel, '__custom__'); };
+    const savedShown = () => fastModel.value === pickWas.model && !shown(customIn);
+    const customState = () => `${fastModel.value} shown=${shown(customIn)}`;
+    const leave = to => {                        // focus off the custom field, to another control or to nothing
+      let told = false;
+      customIn.addEventListener('blur', () => { told = true; }, { once: true });
+      if (to) to.focus(); else customIn.blur();
+      // an offscreen window that hasn't the system's focus moves focus without saying so
+      if (!told) customIn.dispatchEvent(new FocusEvent('blur', { relatedTarget: to || null }));
+    };
+    await chooseCustom();
+    fire(customIn, 'blur');                     // the whole window losing focus: the field still has it (off to copy an ID)
+    await wait(80);
+    ok('switching windows keeps the empty custom field', document.activeElement === customIn && shown(customIn) && fastModel.value === '__custom__', customState());
+    leave();
+    await wait(80);
+    ok('an empty custom ID left behind gives the saved model back', savedShown(), customState());
+    store._set('settings', { ...store.settings });
+    await wait(80);
+    ok('and a later settings change keeps it', savedShown() && store.get('llm.fast_model') === pickWas.model, customState());
+    await chooseCustom();
+    const fastRefresh = btnIn(fastPick, 'Refresh');
+    leave(fastRefresh);                         // a mouse press: the focus moves first, the click comes after
+    await wait(80);
+    ok('nothing moves under the pointer on the way to Refresh', shown(customIn), customState());
+    demoCalls.length = 0;
+    fastRefresh.click();
+    await wait(120);
+    ok('Refresh right after works', demoCalls.some(([c, d]) => c === 'models' && d.refresh === true) && savedShown(), customState());
+    await chooseCustom();
+    leave(fastModel);
+    await wait(80);
+    const another = [...fastModel.options].map(o => o.value).find(v => v !== pickWas.model && v !== '__custom__');
+    await setValue(fastModel, another);
+    await wait(120);
+    ok('the model list right after works', store.get('llm.fast_model') === another && fastModel.value === another && !shown(customIn), customState());
+    await setValue(fastModel, pickWas.model);
+    await wait(120);
+    await chooseCustom();
+    leave(fastModel);
+    store._set('settings', { ...store.settings });    // the list opened and closed with nothing picked
+    await wait(80);
+    ok('nothing picked from the list: the next redraw shows the saved model', savedShown(), customState());
+
     const usageFs = boxOf(genPage, 'API usage');
     await wait(150);
     ok('usage names the provider', !!usageFs && usageFs.textContent.includes('OpenRouter') && usageFs.textContent.includes('Provider'));
@@ -3662,6 +3775,22 @@ async function runChecks(ctx) {
     await wait(120);
     ok('the default clears both', store.get('modules.discord.persona_provider') === '' && store.get('modules.discord.persona_model') === '');
     ok('and hides the model list', replyModel.classList.contains('hidden'));
+    {   // the Keys tab button also works from Advanced, where the picker's ctx is a module section's
+      await setValue(replyProv, 'openrouter');
+      await wait(120);
+      await ctx.conn.request('secrets.set', { name: 'openrouter_api_key', value: '' });
+      await wait(150);
+      const replyKeys = replyPick.querySelector('[data-note=key] button');
+      const offeredKeys = shown(replyKeys);
+      if (replyKeys) replyKeys.click();
+      await wait(150);
+      ok('the Advanced picker’s Keys tab button opens the Keys tab', offeredKeys && page('keys').classList.contains('active'), `shown=${offeredKeys}`);
+      await ctx.conn.request('secrets.set', { name: 'openrouter_api_key', value: 'sk-demo-8f2a' });
+      switchTab('advanced');
+      await wait(250);
+      await setValue(replyProv, '');
+      await wait(120);
+    }
     if (replyWas.m) {
       await setValue(replyProv, replyWas.p);
       await wait(120);
@@ -4124,6 +4253,12 @@ async function runChecks(ctx) {
 
     {   // ---- the status bar: Connor's own cost, Unload, and the voice that really speaks
       const sb = document.getElementById('statusbar');
+      // demo mode starts no core (main.js DEMO_ONLY), so nothing may say one is starting or stopped
+      const coreCell = sb.querySelector('.sb');
+      const badges = document.getElementById('tbadges').textContent;
+      ok('the status bar says it is a demo with sample data', coreCell.textContent === 'Demo, sample data' && coreCell.querySelector('.lamp').className === 'lamp',
+        `${coreCell.textContent} | ${coreCell.querySelector('.lamp').className}`);
+      ok('and the title bar has no core badge', !/core/i.test(badges) && /demo/i.test(badges), badges);
       const cell = sb.querySelector('.sb.res');
       const fieldsOf = () => [...cell.querySelectorAll('.res-fields > span:not(.dim)')].map(s => s.textContent);
       const unloadBtn = () => cell.querySelector('button.res-unload');
@@ -4138,6 +4273,9 @@ async function runChecks(ctx) {
       // what it shows: every field the core sent, in order, from the core's own field names
       const hintCell = sb.querySelector('.sb.grow');     // its words would take room from the cell; the room is tested below on purpose
       hintCell.style.display = 'none';
+      const coreText = coreCell.lastElementChild;        // and the room there is in a real session, not demo mode's longer words
+      const coreSaid = coreText.textContent;
+      coreText.textContent = 'Connected';
       window.dispatchEvent(new Event('resize'));
       demoRes.vram = 1900; demoRes.gpu = 7; demoRes.card = true; demoRes.busy = false;
       demoRes.loaded = demoRes.loaded.filter(m => m.where === 'cpu').concat([{ id: 'stt_whisper', name: 'Whisper speech recognition', where: 'gpu', vram_mb: null, busy: false },
@@ -4280,6 +4418,7 @@ async function runChecks(ctx) {
       ctx.store._set('ttsStatus', null);
       ok('with nothing from the core the cell follows the settings again', ttsNow() === ttsCell(store.settings.tts, null, null).text, ttsNow());
       hintCell.style.display = '';
+      coreText.textContent = coreSaid;
     }
 
     switchTab('advanced');
@@ -4324,7 +4463,15 @@ export function runDemo(ctx) {
     elevenlabs_api_key: { label: 'ElevenLabs API key (optional)', set: false, hint: null },
     brave_api_key: { label: 'Brave Search API key (optional)', set: false, hint: null },
   };
+  for (const p of DEMO_PROVIDERS) if (p.key) secrets[p.key] = { ...secrets[p.key], set: p.key_set, hint: p.key_hint };
   conn.mock('secrets.status', () => secrets);
+  conn.mock('secrets.set', d => {                 // as core/connor/builtin.py: stores it, then announces it with 'secrets'
+    const set = !!d.value, hint = set ? `…${d.value.slice(-4)}` : null;
+    secrets[d.name] = { ...secrets[d.name], set, hint };
+    for (const p of DEMO_PROVIDERS) if (p.key === d.name) Object.assign(p, { key_set: set, key_hint: hint });
+    conn.inject('secrets', { ...secrets });
+    return secrets;
+  });
   providerMocks(conn, settings);
   conn.mock('overlay.test', () => ({ ok: true }));
   conn.mock('overlay.status', () => ({ enabled: settings.overlay.enabled, vr_active: false, showing: false, waiting: 0 }));
@@ -4622,7 +4769,7 @@ export function runDemo(ctx) {
   });
   chatsMocks(conn);
 
-  conn.inject('hello', { client_id: 'demo', version: '0.9.6', state: demoState(), settings: JSON.parse(JSON.stringify(settings)), service_errors: {},
+  conn.inject('hello', { client_id: 'demo', version: '0.9.7', state: demoState(), settings: JSON.parse(JSON.stringify(settings)), service_errors: {},
     modules: demoModuleList(settings) });
   if (variant() === 'check') setTimeout(() => runChecks(ctx), 900);
   if (variant() === 'tabs-many') setTimeout(() => manyTabs(store), 300);
@@ -4955,7 +5102,7 @@ function interpreterMocks(conn, device) {
 export function runPanelDemo(conn) {
   for (const t of ['talk.press', 'talk.release', 'ptt.start', 'ptt.stop', 'ptt.toggle', 'tts.stop', 'chat.cancel', 'confirm.respond', 'vr.panel.mode', 'vr.recenter']) conn.mock(t, () => ({ ok: true }));
   const cards = demoCards();
-  conn.inject('hello', { client_id: 'demo', version: '0.9.6', state: demoState(), settings: demoSettings(), service_errors: {} });
+  conn.inject('hello', { client_id: 'demo', version: '0.9.7', state: demoState(), settings: demoSettings(), service_errors: {} });
   conn.inject('chat.user', { turn_id: 't1', text: "What's the weather tomorrow, and how's Bitcoin?", images: [] });
   conn.inject('chat.tool', { turn_id: 't1', tool_id: 'u1', name: 'weather', status: 'done', summary: 'Seattle' });
   conn.inject('card', { card_id: 'c1', turn_id: 't1', ...cards[2] });

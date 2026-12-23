@@ -232,6 +232,53 @@ console.log(JSON.stringify({
         assert out[k] is None, k
 
 
+def test_smart_is_not_moved_to_a_provider_without_a_key(tmp_path):
+    out = _node(tmp_path, "import { smartFollowsFast as f } from './model_picker.js';\n" + PROVIDERS + """
+console.log(JSON.stringify([f(P, 'kimi', 'kimi-k3', 'anthropic'), f(P, 'ollama', 'local', 'anthropic')]));""")
+    assert out[0] is None                                             # Fast's own saved, keyless provider
+    assert out[1] == {"provider": "ollama", "model": "local", "from": "Anthropic"}     # a local one needs no key
+
+
+def test_the_provider_list_offers_only_what_can_be_used(tmp_path):
+    out = _node(tmp_path, "import { providerChoices as c } from './model_picker.js';\n" + PROVIDERS + """
+console.log(JSON.stringify({
+  keyed: c(P, 'openrouter'), keyless: c(P, 'anthropic'), none: c(P, ''), unknown: c(P, 'nothing'), empty: c(null, ''),
+}));""")
+    usable = [("openrouter", "OpenRouter", False), ("deepseek", "DeepSeek", False), ("ollama", "Ollama", False)]
+    rows = lambda k: [(o["id"], o["label"], o["disabled"]) for o in out[k]]
+    assert rows("keyed") == usable and rows("none") == usable          # Ollama needs no key, so it stays
+    # the saved one without its key stays, in table order, marked and not choosable
+    assert rows("keyless") == [("anthropic", "Anthropic (no key)", True), *usable]
+    assert rows("unknown") == [*usable, ("nothing", "nothing", False)]
+    assert rows("empty") == []
+
+
+def test_the_line_under_the_picker_says_which_key_is_missing(tmp_path):
+    out = _node(tmp_path, "import { keyNotice as n } from './model_picker.js';\n" + PROVIDERS + """
+const bare = P.map(p => ({ ...p, key_set: false }));
+console.log(JSON.stringify({
+  missing: n(P, 'anthropic'), missing_and_no_keys: n(bare, 'anthropic'),
+  no_keys_local: n(bare, 'ollama'), no_keys_default: n(bare, ''),
+  fine: n(P, 'openrouter'), local: n(P, 'ollama'), default: n(P, ''), not_loaded: n([], 'anthropic'),
+}));""")
+    assert out["missing"] == "No key is set for Anthropic. Add it in the Keys tab, or pick another provider."
+    assert out["missing_and_no_keys"] == "No key is set for Anthropic. Add a key in the Keys tab, or pick a provider that needs none."
+    # no key anywhere, but the saved choice works (a local server, or the default): nothing to say
+    assert out["no_keys_local"] == out["no_keys_default"] == ""
+    assert [out[k] for k in ("fine", "local", "default", "not_loaded")] == ["", "", "", ""]
+
+
+def test_pickers_share_one_fresh_read_per_announced_key(tmp_path):
+    out = _node(tmp_path, "import { loadProviders, reloadProviders } from './model_picker.js';\n" + """
+let n = 0;
+const conn = { request: async () => ({ providers: [{ n: ++n }] }) };
+const first = await loadProviders(conn);
+const together = await Promise.all([reloadProviders(conn), reloadProviders(conn), reloadProviders(conn)]);   // one 'secrets' event, three pickers
+const next = await reloadProviders(conn);                                                                     // the event after it
+console.log(JSON.stringify({ first: first[0].n, together: together.map(r => r[0].n), next: next[0].n, later: (await loadProviders(conn))[0].n }));""")
+    assert out == {"first": 1, "together": [2, 2, 2], "next": 3, "later": 3}
+
+
 def test_the_saved_patch_moves_both_models_at_once_and_only_when_told_to(tmp_path):
     out = _node(tmp_path, "import { savePatch as s } from './model_picker.js';\n" + """
 const paths = { providerPath: 'llm.fast_provider', modelPath: 'llm.fast_model',

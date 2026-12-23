@@ -711,6 +711,23 @@ async def test_hub_commands_end_to_end(monkeypatch, keys):
     assert "sk-or-v1-signed-in-key" not in json.dumps(events, default=str)
 
 
+async def test_a_stored_or_removed_key_is_announced_to_the_ui(monkeypatch, keys):
+    """The model pickers redraw on this event: without it a new key only shows after a restart."""
+    from connor.builtin import register_builtin_commands
+    from connor.hub import Hub
+    hub = Hub()
+    hub.bind_loop(asyncio.get_running_loop())
+    events = []
+    hub.on_event(lambda t, d: events.append(t))
+    monkeypatch.setattr(secrets, "set", lambda name, value: None)
+    monkeypatch.setattr(secrets, "status", lambda: {})
+    register_builtin_commands(NS(hub=hub, settings=NS(s=Settings()), services={}, modules=None))
+    for value in ("sk-made-up", ""):
+        events.clear()
+        await hub.handlers["secrets.set"]({"name": "openrouter_api_key", "value": value}, None)
+        assert events == ["secrets"]
+
+
 def test_a_test_result_survives_a_restart():
     provider_models.set_test("kimi", {"ok": False, "message": "no"})
     provider_models._cache = None

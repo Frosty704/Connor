@@ -109,7 +109,7 @@ class SearchTrace:
         self.iterations = 0
         self.called: list[str] = []                # client tools the model called, in order
         self.deferred: set[str] = set()            # tools sent with defer_loading this turn
-        self.outcome = "failed"                    # done | interrupted | failed
+        self.outcome = "failed"                    # done | limit (round cap) | no_answer (no words after tools) | interrupted | failed
         self.local_name = ""                       # the client tool that is this turn's search, when Connor runs it
         self.loaded: list[str] = []                # the turn's loaded tools (the agent's own list), local search only
         self._by_index: dict[int, str] = {}        # block index of this response -> search id

@@ -16,5 +16,6 @@ def private_terms() -> re.Pattern | None:
     in data/, so it's never in git or a release. None without it: callers say the scan didn't run."""
     if not PRIVATE.exists():
         return None
-    terms = [t.strip() for t in PRIVATE.read_text(encoding="utf-8").splitlines() if t.strip() and not t.startswith("#")]
+    text = PRIVATE.read_text(encoding="utf-8-sig")      # an editor's BOM would become part of the first term
+    terms = [t.strip() for t in text.splitlines() if t.strip() and not t.startswith("#")]
     return re.compile("|".join(terms), re.I) if terms else None

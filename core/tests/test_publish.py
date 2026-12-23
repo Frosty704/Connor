@@ -73,14 +73,15 @@ class Rig:
         g(self.repo, "commit", "-m", msg, env=OLD)
 
     def zip(self, v: str) -> None:
+        """What release.py leaves in dist: the zip and the installer."""
         (self.repo / "dist").mkdir(exist_ok=True)
-        z = self.repo / "dist" / f"Connor-{v}.zip"
-        z.write_bytes(b"PK")
         t = time.time() + 5                      # newer than the commit just made
-        os.utime(z, (t, t))
+        for name, head in ((f"Connor-{v}.zip", b"PK"), (f"Connor-Setup-{v}.exe", b"MZ")):
+            (self.repo / "dist" / name).write_bytes(head)
+            os.utime(self.repo / "dist" / name, (t, t))
 
     def run(self, *argv: str) -> int:
-        return publish.publish(list(argv), root=self.repo, terms_file=self.terms, gh=self.gh)
+        return publish.publish(list(argv), root=self.repo, gh=self.gh)
 
     def calls(self) -> list:
         return json.loads(self.log.read_text()) if self.log.exists() else []
@@ -97,7 +98,9 @@ def rig(tmp_path, monkeypatch):
     cfg.write_text(f"[user]\n\tname = Pat Example\n\temail = {OWNER}\n", encoding="utf-8")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(cfg))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    return Rig(tmp_path)
+    r = Rig(tmp_path)
+    monkeypatch.setattr(publish.common, "PRIVATE", r.terms)      # the rig's made-up terms, never the real file
+    return r
 
 
 def test_a_clean_run_makes_a_noreply_snapshot_with_the_same_tree_and_no_parent(rig, capsys):
@@ -151,6 +154,7 @@ def test_push_sends_public_as_main_and_never_the_local_main(rig):
     assert g(rig.bare, "rev-list", "--count", "main") == "1"
     (call,) = rig.calls()
     assert call[:3] == ["release", "create", "v0.1.0"] and call[3].endswith("Connor-0.1.0.zip")
+    assert call[4].endswith("Connor-Setup-0.1.0.exe") and call[5].startswith("--")
     assert call[call.index("--target") + 1] == "main" and call[call.index("--title") + 1] == "Connor 0.1.0"
     assert call[call.index("--notes-file") + 1] == str(rig.notes)
 
@@ -187,8 +191,8 @@ def test_a_private_term_in_the_tree_is_refused_and_not_printed(rig, capsys):
     rig.zip("0.1.0")
     assert rig.run("--push", "--notes", str(rig.notes)) == 1
     out = capsys.readouterr().out
-    assert "1 terms from private_terms.txt: 1 files" in out and "private terms" in out
-    assert "docs/notes.md" not in out and "orblax" not in out
+    assert "private_terms.txt: 1 files" in out and "docs/notes.md" in out
+    assert "orblax" not in out and "thanks to" not in out                    # the file's name, never the term or line
     assert rig.bare_main() is None and rig.calls() == []
 
 
@@ -199,25 +203,245 @@ def test_gmail_is_refused_without_a_terms_file_hit(rig, capsys):
     assert "Gmail addresses: 1 files" in capsys.readouterr().out
 
 
-def test_a_private_term_is_a_fixed_string_not_a_pattern(rig, capsys):
-    rig.terms.write_text("a.c\n")                                  # '.' must not match any character
-    rig.write("a.txt", "abc and a+c\n")
+def test_a_regex_line_in_the_terms_file_hits(rig, capsys):
+    rig.terms.write_text("# comment\nnothing-like-this\nzor[bp]l+ax\\d{2}\n")
+    rig.write("a.txt", "handle ZORPLLAX42 here\n")
     rig.commit("Add text")
-    assert rig.run() == 0
-    assert "1 terms from private_terms.txt: 0 files" in capsys.readouterr().out
-    rig.write("b.txt", "see a.c here\n")
-    rig.commit("Add the real thing")
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert "private_terms.txt: 1 files" in out and "a.txt" in out
+    assert "zorpllax" not in out.lower() and "zor[bp]" not in out
+    assert rig.bare_main() is None and rig.calls() == []
+
+
+@pytest.mark.parametrize("rel", ["AGENTS.md", "scripts/dev/tool.py", "core/tests/test_x.py"])
+def test_a_hit_in_a_file_that_never_ships_refuses(rig, capsys, rel):
+    rig.terms.write_text("[a-z]:\\\\Stuff\\\\\n")                          # a folder path, as a regex
+    rig.write(rel, "read C:\\Stuff\\notes first\n")
+    rig.commit("Add file")
+    assert rig.run() == 1
+    out = capsys.readouterr().out
+    assert "private_terms.txt: 1 files" in out and rel in out and "Stuff" not in out
+
+
+@pytest.mark.parametrize("text, count", [("thanks Zorblax\n", "private_terms.txt: 1 files"),
+                                         (f"mail someone@{GMAIL}\n", "Gmail addresses: 1 files"),
+                                         ("mail friend@example.org\n", "your email (4 terms): 1 files")])
+def test_a_hit_in_the_notes_file_refuses(rig, capsys, text, count):
+    rig.notes.write_text(text, encoding="utf-8")
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert count in out and "notes.md" in out and text.split()[-1] not in out
+    assert rig.bare_main() is None and rig.calls() == []
+    assert subprocess.run(["git", "rev-parse", "--verify", "-q", "public"], cwd=rig.repo).returncode != 0
+
+
+def test_a_hit_in_the_snapshots_commit_message_refuses(rig, capsys):
+    rig.terms.write_text("^connor \\d\n")                             # only the message "Connor 0.1.0" starts like that
+    assert rig.run() == 1
+    out = capsys.readouterr().out
+    assert "private_terms.txt: 1 files" in out and "commit message" in out
+
+
+@pytest.mark.parametrize("line", ["(zorb-unclosed", "zorb[", "*zorb"])
+def test_a_broken_regex_refuses(rig, capsys, line):
+    rig.terms.write_text(f"zorblax\n{line}\n")
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert "did not run" in out and "regular expression" in out and "zorb" not in out
+    assert rig.bare_main() is None and rig.calls() == []
+
+
+@pytest.mark.parametrize("body", ["nothing here\n", "zorblax inside too\n"])
+def test_a_term_in_a_file_name_refuses_and_that_name_is_never_printed(rig, capsys, body):
+    rig.write("docs/zorblax.md", body)
+    rig.commit("Add doc")
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert "file names: 1" in out and "orblax" not in out
+    assert rig.bare_main() is None and rig.calls() == []
+
+
+def test_a_terms_file_with_no_terms_refuses(rig, capsys):
+    rig.terms.write_text("# only a comment\n\n")
+    assert rig.run() == 1
+    assert "did not run" in capsys.readouterr().out
+
+
+PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0eIHDR"
+HIDDEN = {                                                  # a term in bytes that don't look like a text file
+    "one-stray-nul.md": b"thanks Zorblax\n\x00\n",
+    "utf16-with-bom.txt": "thanks Zorblax\n".encode("utf-16"),
+    "utf16-le-no-bom.txt": "thanks Zorblax\n".encode("utf-16-le"),
+    "utf16-be-no-bom.txt": "thanks Zorblax\n".encode("utf-16-be"),
+    "utf32-with-bom.txt": "thanks Zorblax\n".encode("utf-32"),
+    "utf32-le-no-bom.txt": "thanks Zorblax\n".encode("utf-32-le"),
+    "metadata.png": PNG + b"\x00\x00\x00\x0etEXtAuthor\x00Zorblax\x00",
+    "a.bin": b"\x00\x01zorblax",
+}
+
+
+@pytest.mark.parametrize("name", HIDDEN)
+def test_a_term_in_any_file_of_the_tree_is_found_whatever_its_bytes(rig, capsys, name):
+    (rig.repo / name).write_bytes(HIDDEN[name])
+    rig.commit("Add file")
     rig.zip("0.1.0")
-    assert rig.run() == 1
-    assert "1 terms from private_terms.txt: 1 files" in capsys.readouterr().out
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert "private_terms.txt: 1 files" in out and name in out and "orblax" not in out.lower()
+    assert rig.bare_main() is None and rig.calls() == []
 
 
-def test_every_private_term_line_is_scanned_literally(rig, capsys):
-    rig.terms.write_text("x|y\nzorblax\n(unclosed\n")              # a '|' or a lone '(' would be a regex (or a git error)
-    rig.write("a.txt", "x and y but not the pair; zorblax is here\n")
+@pytest.mark.parametrize("name", ["one-stray-nul.md", "utf16-le-no-bom.txt", "utf32-with-bom.txt"])
+def test_a_term_in_a_notes_file_is_found_whatever_its_bytes(rig, capsys, name):
+    rig.notes.write_bytes(HIDDEN[name])
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert "private_terms.txt: 1 files" in out and "notes.md" in out
+    assert rig.bare_main() is None and rig.calls() == []
+
+
+def test_binary_files_are_scanned_and_counted_and_a_clean_one_passes(rig, capsys):
+    (rig.repo / "a.bin").write_bytes(b"\x00\x01\xff\xfe nothing here")
+    rig.commit("Add binary")
+    rig.zip("0.1.0")
+    assert rig.run() == 0
+    n = len(g(rig.repo, "ls-files").splitlines())
+    out = capsys.readouterr().out
+    assert f"privacy gate: {n} files, " in out and "text files" not in out
+
+
+def test_a_terms_file_saved_with_a_bom_still_matches_its_first_term(rig, capsys):
+    rig.terms.write_text("zorblax\n", encoding="utf-8-sig")
+    assert rig.terms.read_bytes().startswith(b"\xef\xbb\xbf")
+    rig.write("a.txt", "thanks Zorblax\n")
     rig.commit("Add text")
     assert rig.run() == 1
-    assert "3 terms from private_terms.txt: 1 files" in capsys.readouterr().out
+    assert "private_terms.txt: 1 files" in capsys.readouterr().out
+
+
+# ---- snapshots on `public` that were prepared but never pushed go out with the next push: they are scanned too
+
+def leak_then_fix(rig, rel: str = "docs/who.md", text: str = "thanks Blorpton\n") -> str:
+    """Prepare a snapshot holding what isn't a term yet, then add the term and remove it from the tree."""
+    rig.write(rel, text)
+    rig.commit("Add doc")
+    rig.zip("0.1.0")
+    assert rig.run() == 0
+    leaked = g(rig.repo, "rev-parse", "public")
+    rig.terms.write_text("zorblax\nblorpton\n")
+    (rig.repo / rel).unlink()
+    rig.commit("Remove doc")
+    rig.zip("0.1.0")
+    return leaked
+
+
+def test_a_term_in_an_unpushed_snapshot_refuses_the_push_until_public_starts_over(rig, capsys):
+    leaked = leak_then_fix(rig)
+    capsys.readouterr()
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert leaked[:7] in out and "docs/who.md" in out and "lorpton" not in out.lower()
+    assert "git branch -D public" in out                            # nothing was ever pushed
+    assert rig.bare_main() is None and rig.calls() == [] and g(rig.repo, "rev-parse", "public") == leaked
+    g(rig.repo, "branch", "-D", "public")                           # doing what it says is enough
+    assert rig.run("--push", "--notes", str(rig.notes)) == 0
+    assert g(rig.bare, "rev-list", "--count", "main") == "1"
+
+
+def test_after_a_release_it_says_to_go_back_to_the_pushed_tip(rig, capsys):
+    assert rig.run("--push", "--notes", str(rig.notes)) == 0
+    pushed = g(rig.repo, "rev-parse", "public")
+    rig.version("0.2.0")
+    rig.commit("Version 0.2.0")
+    rig.write("docs/who.md", "thanks Blorpton\n")
+    rig.commit("Add doc")
+    rig.zip("0.2.0")
+    assert rig.run() == 0
+    rig.terms.write_text("zorblax\nblorpton\n")
+    (rig.repo / "docs" / "who.md").unlink()
+    rig.commit("Remove doc")
+    rig.zip("0.2.0")
+    capsys.readouterr()
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert f"git branch -f public {pushed[:12]}" in out and "docs/who.md" in out
+    assert rig.bare_main() == pushed and len(rig.calls()) == 1
+    g(rig.repo, "branch", "-f", "public", pushed[:12])
+    assert rig.run("--push", "--notes", str(rig.notes)) == 0
+    assert rig.bare_main() == g(rig.repo, "rev-parse", "public") and g(rig.bare, "rev-list", "--count", "main") == "2"
+
+
+def test_an_unpushed_snapshot_under_one_with_heads_tree_is_scanned(rig, capsys):
+    leaked = leak_then_fix(rig)
+    rig.terms.write_text("zorblax\n")
+    assert rig.run() == 0                                           # a second snapshot, with HEAD's tree, on the first
+    rig.terms.write_text("zorblax\nblorpton\n")
+    capsys.readouterr()
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert "already has HEAD's tree" in out and leaked[:7] in out and "docs/who.md" in out
+    assert rig.bare_main() is None and rig.calls() == []
+
+
+@pytest.mark.parametrize("message, env, place", [
+    ("Connor blorpton", {}, "the commit message"),
+    ("Connor 0.1.0", {"GIT_AUTHOR_NAME": "Blorpton"}, "the author or committer"),
+    ("Connor 0.1.0", {"GIT_COMMITTER_NAME": "Blorpton"}, "the author or committer"),
+    ("Connor 0.1.0", {"GIT_AUTHOR_EMAIL": "friend@example.org"}, "the author or committer"),
+    ("Connor 0.1.0", {"GIT_COMMITTER_EMAIL": "blorpton@example.org"}, "the author or committer"),
+])
+def test_the_message_and_identity_of_an_unpushed_snapshot_are_scanned(rig, capsys, message, env, place):
+    ident = {"GIT_AUTHOR_NAME": "Frosty704", "GIT_AUTHOR_EMAIL": NOREPLY,
+             "GIT_COMMITTER_NAME": "Frosty704", "GIT_COMMITTER_EMAIL": NOREPLY, **env}
+    tip = g(rig.repo, "commit-tree", "HEAD^{tree}", "-m", message, env=ident)
+    g(rig.repo, "update-ref", "refs/heads/public", tip)
+    rig.terms.write_text("blorpton\n")
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert f"{tip[:7]}: {place}" in out
+    assert "lorpton" not in out.lower() and "friend@" not in out
+    assert rig.bare_main() is None and rig.calls() == []
+
+
+def test_a_term_in_a_file_name_of_an_unpushed_snapshot_refuses_without_printing_it(rig, capsys):
+    leaked = leak_then_fix(rig, "docs/blorpton.md", "nothing here\n")
+    capsys.readouterr()
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert leaked[:7] in out and "file name" in out and "lorpton" not in out.lower()
+    assert rig.bare_main() is None
+
+
+def test_a_stale_tracking_ref_is_not_believed(rig, capsys):
+    leak_then_fix(rig)
+    rig.terms.write_text("zorblax\n")
+    assert rig.run() == 0
+    g(rig.repo, "update-ref", "refs/remotes/github/main", "public")    # says it's pushed; the remote has nothing
+    rig.terms.write_text("zorblax\nblorpton\n")
+    capsys.readouterr()
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert "Nothing to do" not in out and "differs from" in out and "docs/who.md" in out
+    assert rig.bare_main() is None and rig.calls() == []
+
+
+def test_a_remote_main_this_repo_does_not_have_refuses(rig, capsys, tmp_path):
+    other = tmp_path / "other"
+    other.mkdir()
+    g(other, "init", "-b", "main")
+    g(other, "commit", "--allow-empty", "-m", "Elsewhere", env=OLD)
+    g(other, "push", str(rig.bare), "main")
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    assert "git fetch github" in capsys.readouterr().out and rig.calls() == []
+    assert subprocess.run(["git", "rev-parse", "--verify", "-q", "public"], cwd=rig.repo).returncode != 0
+
+
+def test_a_remote_that_cant_be_read_refuses(rig, capsys, tmp_path):
+    g(rig.repo, "remote", "set-url", "github", str(tmp_path / "nowhere.git"))
+    assert rig.run() == 1
+    assert "couldn't read" in capsys.readouterr().out
+    assert subprocess.run(["git", "rev-parse", "--verify", "-q", "public"], cwd=rig.repo).returncode != 0
 
 
 @pytest.mark.parametrize("word", ["pat.example", "PAT.EXAMPLE", f"pat.example@{GMAIL}", "friend@example.org", "friend"])
@@ -228,7 +452,7 @@ def test_the_owners_email_from_git_is_refused_and_never_printed(rig, capsys, wor
     assert rig.run("--push", "--notes", str(rig.notes)) == 1
     out = capsys.readouterr().out
     assert "your email (4 terms): 1 files" in out and "private terms" in out
-    assert "pat.example" not in out.lower() and "friend" not in out.lower() and "a.txt" not in out
+    assert "pat.example" not in out.lower() and "friend" not in out.lower() and "a.txt" in out
     assert rig.bare_main() is None and rig.calls() == []
 
 
@@ -253,9 +477,10 @@ def test_a_missing_terms_file_refuses_because_the_scan_did_not_run(rig, capsys):
 @pytest.mark.parametrize("msg", ["WIP: half a fix", "fixup! earlier", "checkpoint", "Tmp stuff"])
 def test_a_mid_work_commit_message_is_refused(rig, capsys, msg):
     rig.write("a.txt", "x\n")
-    rig.commit(msg)
+    rig.commit(f"{msg} qwxz")                         # the message is not scanned yet: it must not be printed
     assert rig.run() == 1
-    assert "mid-work" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "mid-work" in out and "qwxz" not in out
 
 
 def test_a_missing_or_stale_zip_tells_you_to_run_release(rig, capsys):
@@ -267,6 +492,20 @@ def test_a_missing_or_stale_zip_tells_you_to_run_release(rig, capsys):
     os.utime(z, (1_000_000, 1_000_000))
     assert rig.run() == 1
     assert "older than HEAD" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("state, said", [("missing", "doesn't exist"), ("stale", "older than HEAD")])
+def test_a_missing_or_stale_installer_refuses_before_anything_is_pushed(rig, capsys, state, said):
+    exe = rig.repo / "dist" / "Connor-Setup-0.1.0.exe"
+    if state == "missing":
+        exe.unlink()
+    else:
+        os.utime(exe, (1_000_000, 1_000_000))
+    assert rig.run("--push", "--notes", str(rig.notes)) == 1
+    out = capsys.readouterr().out
+    assert "Connor-Setup-0.1.0.exe" in out and said in out and "release.py" in out
+    assert rig.bare_main() is None and rig.calls() == []
+    assert subprocess.run(["git", "rev-parse", "--verify", "-q", "public"], cwd=rig.repo).returncode != 0
 
 
 def test_an_existing_remote_tag_is_refused_and_push_needs_notes(rig, capsys):

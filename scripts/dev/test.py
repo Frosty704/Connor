@@ -1,6 +1,6 @@
 """Pytest at low priority under a hard limit, killing only its own tree. Prints a count and the failures.
 
-    core\\.venv\\Scripts\\python -I scripts\\dev\\test.py                     the full suite (about 5 minutes)
+    core\\.venv\\Scripts\\python -I scripts\\dev\\test.py                     the full suite (about 12 to 17 minutes)
     core\\.venv\\Scripts\\python -I scripts\\dev\\test.py tests\\test_x.py     some files
 """
 import os

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Changed for Connor: cut down from NeMo-Speech.cpp 0.3.0's convert_model.py to one checkpoint, without PyTorch.
+# License and notice: licenses/NeMo-Speech.cpp-LICENSE.txt and -NOTICE.txt.
 """parakeet-unified-en-0.6b.nemo -> the GGUF that nemo-speech serve loads, with numpy and nothing else.
 
 NVIDIA publishes this model as a .nemo only. Its converter (NeMo-Speech.cpp 0.3.0, convert_model.py) needs

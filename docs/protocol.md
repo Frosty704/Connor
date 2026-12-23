@@ -54,7 +54,7 @@ All text frames are JSON.
 | `hello` | `{client_id, version, state, settings, service_errors, modules:[module info]}` — sent once on connect (module info: see `modules.list`) |
 | `state` | `{listening, thinking, speaking, vr:{connected,...}, stt_ready, tts_ready, continuous, hearing, wake, wake_detector, wake_note}` — the whole state each time. `wake`: voice activation (`hotkeys.talk_mode = "wake"`), one of `off`, `waiting` (mic open, only the wake word gets through), `active` (activated: listening to the request; `listening` and `continuous` are true), `blocked` (the speech engine is Azure and nothing else can listen; `wake_note` says why). While `waiting`, `listening` and `hearing` stay false: nothing about speech before the wake word reaches any client. `wake_detector`: what really listens, `transcription` or `microwakeword`. `wake_note`: why that isn't what `stt.wake_detector` asks for, or what it changes; empty otherwise. |
 | `settings` | `{settings}` after any change |
-| `secrets` | `{name: {label, set, hint}}` |
+| `secrets` | `{name: {label, set, hint}}` after a key is stored or removed (a sign-in too) or the key slots change; the model pickers read `llm.providers` again |
 | `llm.providers` | `{providers:[row]}` after a provider test (row: see the `llm.providers` command) |
 | `llm.provider.signed_in` | `{provider, ok, error}` once a sign-in ends, however it ended, except when cancelled |
 | `stt.partial` | `{text}` — live partial transcript (Azure engine, streaming engines, and Parakeet GPU with `stt.parakeet_gpu_preview` on). In voice activation it carries only text after the wake word. |
@@ -73,8 +73,8 @@ All text frames are JSON.
 | `chat.user` | `{turn_id, text, source, spoken, images:[url]}` — `source`: where the turn came from: `ptt` (a held or toggled talk key), `continuous`, `wake` (voice activated), `voice` (a voice turn with no source of its own), a streaming engine's name (`webspeech`, `azure`), `ui` (typed), `vr` (a hand-frame photo Connor asks about by itself), `hermes`. `spoken`: this turn's reply is read aloud |
 | `chat.delta` | `{turn_id, text}` — appended assistant text |
 | `chat.tool` | `{turn_id, tool_id, name, input, status:"running"\|"done"\|"error", summary, ms?}` — `ms`: how long one of Connor's own tools took (on its finished line) |
-| `chat.done` | `{turn_id, text, model, usage, ms, first_token_ms}`, or `{turn_id, text, model, interrupted:true}` when the turn was cut off |
-| `chat.error` | `{turn_id, error, detail}` — `error` is the text for the user, `detail` the technical cause (may be empty) |
+| `chat.done` | `{turn_id, text, model, usage, ms, first_token_ms}`, or `{turn_id, text, model, interrupted:true}` when the turn was cut off. A turn runs at most 40 rounds of tools; then one last request, in which no tool can run, ends the reply with where things stand (a fixed sentence if that request gives none). Tools that ran and were followed by no words (an empty, cut-off or refused response) also end in a fixed sentence, unless the turn had already spoken and ended normally |
+| `chat.error` | `{turn_id, error, detail}` — `error` is the text for the user, `detail` the technical cause (may be empty). If a tool had already run, the model's history keeps the request, what was said and the tools used, marked "(stopped by an error)", so "continue" can go on |
 | `chat.cancelled` | `{}` — the user's stop (`chat.cancel`), sent before the turn ends; a barge-in doesn't send it |
 | `chat.cleared` | `{}` — the model's context was dropped: after `chat.clear`, `chat.new`, `chat.continue`, or `chats.delete` of the current chat |
 | `chat.started` | `{chat_id, archived, continued?, deleted?}` — the chat the user is in changed (`chat.new`, `chat.continue`, or `chats.delete` of the current chat). `archived` is the id of the chat that was kept in Archived, or null. Views reload from `history.get`. See "Chats" below |

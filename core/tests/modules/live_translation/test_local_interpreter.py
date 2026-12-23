@@ -144,6 +144,12 @@ def rig():
         r.it.stop()
 
 
+@pytest.fixture
+def stopped_clock(monkeypatch):
+    """Only the audio fed can end a line: a thread that runs late must not pass for a silent loopback."""
+    monkeypatch.setattr(li, "time", types.SimpleNamespace(monotonic=lambda: 0.0))
+
+
 # ---------------------------------------------------------------- the contract
 def test_start_reports_like_azure(rig):
     r = rig()
@@ -162,7 +168,7 @@ def test_finals_are_translated_in_order_and_keep_the_subtitle_shape(rig):
     assert r.stt.calls[0]["language"] == "ja" and r.stt.calls[0]["languages"] is None
 
 
-def test_interims_carry_source_text_only(rig):
+def test_interims_carry_source_text_only(rig, stopped_clock):
     r = rig()
     r.cap.feed(np.full(int(SR * 1.4), 0.5, np.float32))
     assert r.until(lambda: r.subs)
@@ -225,13 +231,16 @@ def test_auto_chooses_among_expected_languages_and_the_target(rig):
     assert r.tr.calls[0] == ("hello", "ja", "es")                       # the language it found
 
 
-def test_interims_of_one_line_reuse_its_language(rig):
+def test_interims_of_one_line_reuse_its_language(rig, stopped_clock):
     r = rig(frm="", to="en", auto=("en", "ja"))
-    r.cap.feed(np.full(int(SR * 2.4), 0.5, np.float32))
-    assert r.until(lambda: len(r.stt.calls) >= 2)
+    r.cap.feed(np.full(int(SR * 1.4), 0.5, np.float32))
+    assert r.until(lambda: len(r.stt.calls) == 1)                       # taken, so the next one can't replace it
+    r.cap.feed(np.full(int(SR * 1.0), 0.5, np.float32))
+    assert r.until(lambda: len(r.stt.calls) == 2)
     assert r.stt.calls[0]["language"] is None and r.stt.calls[1]["language"] == "ja"
     r.cap.feed(GAP)
     assert r.until(lambda: r.finals())
+    assert len(r.stt.calls) == 3
     assert r.stt.calls[-1]["language"] is None                          # a final looks at the whole line
 
 
@@ -263,7 +272,7 @@ def test_a_failed_check_shows_the_source_line_alone(rig):
     assert r.finals()[0]["original"] == "hello" and r.finals()[0]["translated"] == ""
 
 
-def test_a_line_whisper_drops_closes_its_interim(rig):
+def test_a_line_whisper_drops_closes_its_interim(rig, stopped_clock):
     r = rig()
     r.cap.feed(np.full(int(SR * 1.4), 0.5, np.float32))
     assert r.until(lambda: r.subs)

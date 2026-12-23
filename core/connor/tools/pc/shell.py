@@ -87,4 +87,6 @@ async def run_powershell(ctx: ToolContext, command: str, reason: str = "") -> To
     if len(parts) == 1:
         parts.append("(no output)")
     text = "\n".join(parts)
-    return ToolResult.error(text) if r["timed_out"] else ToolResult.text(text)
+    res = ToolResult.error(text) if r["timed_out"] else ToolResult.text(text)
+    res.failed = r["timed_out"] or r["code"] != 0
+    return res

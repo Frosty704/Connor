@@ -49,6 +49,9 @@ log = logging.getLogger(__name__)
 class ToolResult:
     blocks: list[dict] = field(default_factory=list)   # Anthropic tool_result content blocks
     is_error: bool = False
+    # It didn't work, but that can be normal (a command's non-zero exit), so it isn't shown as an error.
+    # Only the agent's stuck guard reads this.
+    failed: bool = False
 
     @classmethod
     def text(cls, text: str) -> "ToolResult":

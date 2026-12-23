@@ -46,7 +46,25 @@ def _sdk():
         import anthropic
         return anthropic
 
-MAX_ITERATIONS = 10
+# A turn runs at most this many rounds of tools; then one last request, in which no tool can run, says where
+# it stands (_close_at_limit). A retry after a refused request isn't a round: each kind happens once a turn
+# (thinking) or a few times a run per provider (_recover_from_refusal), and MAX_REQUESTS bounds the loop anyway.
+MAX_TOOL_ROUNDS = 40
+MAX_REQUESTS = MAX_TOOL_ROUNDS + 10
+LIMIT_NOTE = ("[Connor: this request has used all its tool rounds, so no more tools can run. Don't call any. In "
+              "a sentence or two, tell the user what got done, what is left, and that they can say 'continue' to "
+              "carry on.]")
+LIMIT_FALLBACK = "I reached my step limit before this was finished. Say continue and I will carry on."
+# Tools ran and the model then stopped without saying how it went (empty, cut off, refused): said instead.
+NO_ANSWER_FALLBACK = ("I got part of the way, but my reply ended before I could tell you how it went. Say continue "
+                      "and I will pick it up from there.")
+# The same call failing with the same result this often in one turn: the result says to stop repeating it.
+# Failures only (an error, or ToolResult.failed): polling a list that doesn't change is normal.
+SAME_ERROR_LIMIT = 3
+STUCK_NOTE = ("[Connor: this exact call has failed with this same error {n} times. Do not repeat it. Change "
+              "the approach, or tell the user what is blocking.]")
+# Tool lines a finished turn keeps in history: the first few and the last ones, where "continue" goes on from.
+HISTORY_NOTES_FIRST, HISTORY_NOTES_LAST = 4, 20
 
 # Core tools always sent with every request; the rest load on demand through tool search (the
 # provider's own, or Connor's: local_search.py). Keep the everyday, latency-sensitive ones here. Module
@@ -139,6 +157,28 @@ def _sanitize_for_history(msg: dict) -> dict:
                 block = {**block, "content": inner}
         out.append(block)
     return {**msg, "content": out}
+
+
+def _closing_messages(turn_msgs: list[dict]) -> list[dict]:
+    """The turn so far plus LIMIT_NOTE, as a valid request: tool results stay directly after their calls,
+    and a paused response loses any call that never got its result (with its thinking, which can't stay
+    in an edited message)."""
+    msgs = list(turn_msgs)
+    last = msgs[-1]
+    if last["role"] == "assistant":
+        def kind(b, key="type"):
+            return b.get(key) if isinstance(b, dict) else getattr(b, key, None)
+        answered = {kind(b, "tool_use_id") for b in last["content"]}
+        kept = [b for b in last["content"]
+                if kind(b) not in ("tool_use", "server_tool_use") or kind(b, "id") in answered]
+        if len(kept) != len(last["content"]):
+            msgs[-1:] = _strip_thinking([{**last, "content": kept}]) if kept else []
+    note = {"type": "text", "text": LIMIT_NOTE}
+    if msgs[-1]["role"] == "user":
+        msgs[-1] = {**msgs[-1], "content": [*msgs[-1]["content"], note]}
+    else:
+        msgs.append({"role": "user", "content": [note]})
+    return msgs
 
 
 def _routes_to_smart(spec, cfg) -> bool:
@@ -490,7 +530,9 @@ class AgentService:
             # between tool iterations made the API reject our own thinking (400 signature).
             system = build_system(s, hub.state.get("vr"), memory, self._prompt_fragments())
             stripped_thinking = False
-            for _ in range(MAX_ITERATIONS):
+            rounds, at_limit = 0, False
+            failures: dict[tuple, int] = {}      # stuck guard: (tool, arguments, error) -> times this turn
+            for _ in range(MAX_REQUESTS):
                 withheld = self._withheld(s, model)     # empty unless Connor's own tool search is in play
                 tools = self._tool_params(s, model, loaded)
                 trace.note_request(tools)
@@ -501,6 +543,7 @@ class AgentService:
                     spoken_parts.append(" ")
                     if reply:
                         reply.feed(" ")
+                mark = len(spoken_parts)                # where this response's words start
                 try:
                     final = await self._stream_once(client, model, s, system, tools, messages,
                                                      turn_id, reply, spoken_parts, smart, trace)
@@ -526,9 +569,11 @@ class AgentService:
                 if final.stop_reason == "tool_use":
                     tool_uses = [b for b in final.content if b.type == "tool_use"]
                     if withheld:
-                        results = await self._exec_local(turn_id, tool_uses, tool_notes, trace, withheld, loaded)
+                        results = await self._exec_local(turn_id, tool_uses, tool_notes, trace, withheld, loaded,
+                                                         failures)
                     else:
-                        results = await asyncio.gather(*(self._exec_tool(turn_id, b, tool_notes) for b in tool_uses))
+                        results = await asyncio.gather(*(self._exec_tool(turn_id, b, tool_notes, failures=failures)
+                                                         for b in tool_uses))
                     turn_msgs.append({"role": "user", "content": list(results)})
                     if any(_routes_to_smart(registry.tools.get(b.name), s.llm) for b in tool_uses) \
                             and llm.smart(s).provider == llm.provider_id(model) \
@@ -538,14 +583,37 @@ class AgentService:
                         smart_client = self.client(llm.smart(s))
                         if smart_client is not None:
                             model, client, smart = llm.smart(s), smart_client, True
-                    continue
-                if final.stop_reason == "pause_turn":
-                    continue
-                if final.stop_reason == "refusal":
-                    log.info("model refused")
-                break
+                elif final.stop_reason != "pause_turn":
+                    if final.stop_reason == "refusal":
+                        log.info("model refused")
+                    break
+                rounds += 1
+                if rounds >= MAX_TOOL_ROUNDS:
+                    at_limit = True
+                    break
+            else:
+                at_limit = True
+            unanswered = False
+            if at_limit:
+                log.info("turn %s stopped at the tool round limit: %d rounds", turn_id, rounds)
+                await self._close_at_limit(turn_id, client, model, s, system, turn_msgs, loaded, reply,
+                                           spoken_parts, smart, trace, usage, citations, tool_notes)
+                if first_token_ms is None:
+                    first_token_ms = self._last_first_token_ms
+            else:
+                # a stop that asks for nothing more: a call it cut off is never run
+                await self._close_rows(turn_id, [b for b in final.content if b.type == "tool_use"],
+                                       "not run: the reply ended early")
+                # silence after tools is only a reply when the turn already spoke and ended normally
+                unanswered = rounds > 0 and (not "".join(spoken_parts).strip() or
+                                             (not "".join(spoken_parts[mark:]).strip()
+                                              and final.stop_reason != "end_turn"))
+                if unanswered:
+                    log.info("turn %s ended without an answer after %d tool rounds (%s)", turn_id, rounds,
+                             final.stop_reason)
+                    await self._say_fixed(turn_id, NO_ANSWER_FALLBACK, reply, spoken_parts)
             completed = True
-            trace.outcome = "done"
+            trace.outcome = "limit" if at_limit else "no_answer" if unanswered else "done"
         except asyncio.CancelledError:
             trace.outcome = "interrupted"
             partial = "".join(spoken_parts).strip()
@@ -576,6 +644,12 @@ class AgentService:
             await self._fail(turn_id, "Something went wrong on my end.", reply, detail=repr(e))
             return
         finally:
+            # An error after tools ran: keep what was done, or "continue" has nothing to go on. Only here, so
+            # once, also when a stop arrives while the error is being reported. (A finished turn commits below,
+            # an interrupted one has.)
+            if not completed and trace.outcome != "interrupted" and tool_notes:
+                partial = "".join(spoken_parts).strip()
+                self._commit(stored_user, f"{partial} (stopped by an error)".lstrip(), tool_notes, turn_id, user_id)
             if loaded or self._carried.get(llm.provider_id(model)):
                 self._remember_loaded(model, loaded, trace.called)
             trace.finish()                       # one log line, however the turn ended
@@ -596,8 +670,76 @@ class AgentService:
         if committed is not None:
             committed.reply_id = reply_id
 
+    async def _close_at_limit(self, turn_id: str, client, model, s, system, turn_msgs: list[dict], loaded,
+                              reply, spoken_parts: list[str], smart: bool, trace, usage: dict,
+                              citations: dict[str, str], tool_notes: list[str]) -> None:
+        """The one request after the last tool round: same tools and system prompt (the cache, and thinking
+        blocks, are bound to them), tool_choice none, and a note asking where things stand. Nothing it calls
+        is run. No answer (refused, failed, no text) -> LIMIT_FALLBACK, shown and spoken like a reply."""
+        anthropic = _sdk()
+        self._space(reply, spoken_parts)
+        mark = len(spoken_parts)
+        answered = False
+        try:
+            tools = self._tool_params(s, model, loaded)
+            msgs = _closing_messages(turn_msgs)
+            history = self._history_messages(s.llm.max_history_turns)
+            choice = {"tool_choice": {"type": "none"}} if tools else None
+            stripped = False
+            while True:
+                trace.note_request(tools)
+                try:
+                    final = await self._stream_once(client, model, s, system, tools, _cache_tail(history + msgs),
+                                                    turn_id, reply, spoken_parts, smart, trace, extra=choice)
+                    break
+                except anthropic.BadRequestError as e:
+                    if not stripped and "signature" in str(e) and "thinking" in str(e):
+                        msgs, stripped = _strip_thinking(msgs), True
+                    elif choice:
+                        # an endpoint without tool_choice: ask plainly, with nothing that runs on a server
+                        log.warning("%s refused the closing request, retrying without tool_choice: %s",
+                                    llm.provider_id(model), llm.redact(e))
+                        choice = None
+                        tools = [t for t in tools
+                                 if not str(t.get("type", "")).startswith(("web_", "openrouter:"))]
+                    else:
+                        raise
+            for k in usage:
+                usage[k] += getattr(final.usage, k, 0) or 0
+            calls = [b for b in final.content if b.type == "tool_use"]
+            trace.end_response([b for b in final.content if b.type != "tool_use"])
+            await self._report_server_tools(turn_id, final.content, citations, tool_notes, trace)
+            await self._close_rows(turn_id, calls, "not run: the step limit was reached")
+            answered = bool("".join(spoken_parts[mark:]).strip())
+        except Exception as e:  # noqa: BLE001 - the turn still ends with an answer
+            log.warning("closing request at the tool round limit failed: %s", llm.redact(repr(e)))
+        if not answered:
+            await self._say_fixed(turn_id, LIMIT_FALLBACK, reply, spoken_parts)
+
+    @staticmethod
+    def _space(reply, spoken_parts: list[str]) -> None:
+        """Keep the next words apart from what was already said."""
+        if spoken_parts and not spoken_parts[-1].endswith((" ", "\n")):
+            spoken_parts.append(" ")
+            if reply:
+                reply.feed(" ")
+
+    async def _say_fixed(self, turn_id: str, text: str, reply, spoken_parts: list[str]) -> None:
+        """A sentence of Connor's own where the model gave none: shown and spoken like a reply."""
+        self._space(reply, spoken_parts)
+        spoken_parts.append(text)
+        if reply:
+            reply.feed(text)
+        await self.hub.emit("chat.delta", {"turn_id": turn_id, "text": text})
+
+    async def _close_rows(self, turn_id: str, calls: list, summary: str) -> None:
+        """Calls that will never run: close the rows the stream opened for them."""
+        for b in calls:
+            await self.hub.emit("chat.tool", {"turn_id": turn_id, "tool_id": b.id, "name": b.name,
+                                              "input": dict(b.input or {}), "status": "error", "summary": summary})
+
     async def _stream_once(self, client, model, s, system, tools, messages, turn_id, reply, spoken_parts, smart=False,
-                           trace=None):
+                           trace=None, extra: dict | None = None):
         t0 = time.perf_counter()
         self._last_first_token_ms = None
         kwargs = {}
@@ -606,6 +748,7 @@ class AgentService:
         if effort and llm.provider_id(model) not in self._effort_failed:
             kwargs["output_config"] = {"effort": effort}
         kwargs.update(llm.request_extras(model, self._defers(s, model)))
+        kwargs.update(extra or {})
         # thinking shares max_tokens with the reply: keep enough headroom at high effort
         max_tokens = max(s.llm.max_tokens, 16000 if effort in ("xhigh", "max") else 0)
         reported = None                                  # what a gateway says the call cost
@@ -660,7 +803,7 @@ class AgentService:
                         citations[url] = getattr(c, "title", None) or url
 
     async def _exec_local(self, turn_id: str, tool_uses: list, tool_notes: list[str], trace, withheld: list,
-                          loaded: list[str]) -> list[dict]:
+                          loaded: list[str], failures: dict | None = None) -> list[dict]:
         """The tool calls of one response while Connor's own tool search is in play, results in call order.
         Searches run first, one after the other (each loads tools); the other calls run together. A call
         to a deferred tool that was never found still runs, and the tool is loaded for what follows. A
@@ -669,16 +812,17 @@ class AgentService:
         results: dict[int, dict] = {}
         for i, b in enumerate(tool_uses):
             if b.name == local_search.NAME:
-                results[i] = await self._exec_search(turn_id, b, tool_notes, trace, withheld, loaded)
+                results[i] = await self._exec_search(turn_id, b, tool_notes, trace, withheld, loaded, failures)
         rest = [i for i in range(len(tool_uses)) if i not in results]
-        done = await asyncio.gather(*(self._exec_tool(turn_id, tool_uses[i], tool_notes, known=known) for i in rest))
+        done = await asyncio.gather(*(self._exec_tool(turn_id, tool_uses[i], tool_notes, known=known,
+                                                      failures=failures) for i in rest))
         results.update(zip(rest, done))
         local_search.directly_called([b.name for b in tool_uses if b.name in known], {t.name for t in withheld},
                                      loaded, set(trace.called))
         return [results[i] for i in range(len(tool_uses))]
 
     async def _exec_search(self, turn_id: str, block, tool_notes: list[str], trace, withheld: list,
-                           loaded: list[str]) -> dict:
+                           loaded: list[str], failures: dict | None = None) -> dict:
         """One call of the tool_search tool: the search runs here, on this PC. Its row and timings are
         recorded like a server search's (toolsearch.py)."""
         args = dict(block.input or {})
@@ -700,10 +844,13 @@ class AgentService:
         out = {"type": "tool_result", "tool_use_id": block.id, "content": [{"type": "text", "text": found.text}]}
         if found.error:
             out["is_error"] = True
+            self._count_failure(block.name, args, out, failures)
         return out
 
-    async def _exec_tool(self, turn_id: str, block, tool_notes: list[str], known: set[str] | None = None) -> dict:
-        """known: the names of the tools on offer, when a call outside them must not run (local tool search)."""
+    async def _exec_tool(self, turn_id: str, block, tool_notes: list[str], known: set[str] | None = None,
+                         failures: dict | None = None) -> dict:
+        """known: the names of the tools on offer, when a call outside them must not run (local tool search).
+        failures: this turn's failed calls, counted for the stuck guard (STUCK_NOTE)."""
         args = dict(block.input or {})
         await self.hub.emit("chat.tool", {"turn_id": turn_id, "tool_id": block.id, "name": block.name,
                                           "input": args, "status": "running", "summary": ""})
@@ -723,7 +870,24 @@ class AgentService:
                [{"type": "text", "text": "(no output)"}]}
         if res.is_error:
             out["is_error"] = True
+        if res.is_error or res.failed:
+            self._count_failure(block.name, args, out, failures)
         return out
+
+    @staticmethod
+    def _count_failure(name: str, args: dict, out: dict, failures: dict | None) -> None:
+        """The stuck guard: count this failed result, and add STUCK_NOTE to it once it keeps coming back.
+        A PowerShell call's `reason` is a line for the user, worded anew each time: it doesn't make a new call."""
+        if failures is None:
+            return
+        if name == "run_powershell":
+            args = {k: v for k, v in args.items() if k != "reason"}
+        key = (name, json.dumps(args, sort_keys=True, default=str),
+               json.dumps(out["content"], sort_keys=True, default=str))
+        n = failures[key] = failures.get(key, 0) + 1
+        if n >= SAME_ERROR_LIMIT:
+            log.info("tool %s: the same error %d times this turn", name, n)
+            out["content"] = [*out["content"], {"type": "text", "text": STUCK_NOTE.format(n=n)}]
 
     async def _fail(self, turn_id: str, message: str, reply, detail: str = "") -> None:
         detail = llm.redact(detail)          # goes to the log and to the chat as it stands
@@ -748,7 +912,11 @@ class AgentService:
         turn_id and user_id say which chat_log rows it came from (deleting one drops the turn)."""
         text = assistant_text.strip() or "(no spoken reply)"
         if tool_notes:
-            text += "\n[tools used: " + "; ".join(tool_notes[:8]) + "]"
+            notes = tool_notes
+            left_out = len(notes) - HISTORY_NOTES_FIRST - HISTORY_NOTES_LAST
+            if left_out > 0:
+                notes = notes[:HISTORY_NOTES_FIRST] + [f"{left_out} more"] + notes[-HISTORY_NOTES_LAST:]
+            text += "\n[tools used: " + "; ".join(notes) + "]"
         stored = _sanitize_for_history(user_msg)
         # When it was said: without it a time Connor gave earlier ("it's 3:18") reads as a mistake next to
         # the current time in the prompt, and it "corrects" itself. Written once, so the cache holds.

@@ -225,17 +225,19 @@ function initStatusbar() {
     h('div.sb.clock', clock, h('span.sizegrip', 'o')));
 
   const tb = $('#tbadges');
+  // Demo mode starts no core (main.js DEMO_ONLY), so there is no connection to report. With --attach there is.
+  const sampleOnly = !!params.get('demo') && !(bridge && bridge.attach);
   const renderBadges = () => {
     clear(tb);
     const st = conn.status;
-    tb.append(badge('core', st === 'open' ? 'online' : st === 'dead' ? 'stopped' : 'wait', st === 'open' ? '' : st === 'dead' ? 'bad' : 'off'));
+    if (!sampleOnly) tb.append(badge('core', st === 'open' ? 'online' : st === 'dead' ? 'stopped' : 'wait', st === 'open' ? '' : st === 'dead' ? 'bad' : 'off'));
     if (bridge && bridge.attach) tb.append(badge('mode', 'attach', 'warn'));
     if (params.get('demo')) tb.append(badge('mode', 'demo', 'warn'));
   };
 
   conn.onStatus(({ status, core }) => {
-    coreLamp.className = 'lamp ' + (status === 'open' ? 'on' : status === 'dead' ? 'err' : 'warn');
-    coreText.textContent = { open: 'Connected', connecting: 'Connecting…', closed: 'Reconnecting…',
+    coreLamp.className = sampleOnly ? 'lamp' : 'lamp ' + (status === 'open' ? 'on' : status === 'dead' ? 'err' : 'warn');
+    coreText.textContent = sampleOnly ? 'Demo, sample data' : { open: 'Connected', connecting: 'Connecting…', closed: 'Reconnecting…',
       waiting: 'Starting core…', dead: 'Core stopped' }[status] || status;
     renderBadges();
     renderInfobar(status, core);

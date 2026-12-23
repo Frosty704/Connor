@@ -53,7 +53,10 @@ function renderTalk() {
   lamp.classList.toggle('hidden', !(latched || s.listening));
   lamp.classList.toggle('on', !!s.hearing);
 }
-function tickClock() { $('vclock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+function tickClock() {
+  const text = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if ($('vclock').textContent !== text) $('vclock').textContent = text;   // the same time written again is a whole frame
+}
 tickClock();
 setInterval(tickClock, 15_000);
 
@@ -284,6 +287,7 @@ if (new URLSearchParams(location.search).get('demo')) {
   window.__demoView = on => conn.inject('vr.status', { connected: true, panel_in_view: !!on });   // ... and its clocks, in view or not
   window.__demoHello = on => conn.inject('hello', { client_id: 'demo', state: { ...state, vr: { connected: true, panel_in_view: !!on } }, settings });   // a page that came late
   window.__demoQuiet = () => conn.inject('confirm.resolved', { confirm_id: 'k1' });    // its countdown paints every second: not what is measured
+  window.__demoClockTick = tickClock;                          // ... and is the header's clock written only on a change?
   window.__demoClocks = () => Array.from(document.querySelectorAll('.countup[data-since], .countdown[data-due]'), el => el.textContent);
   import('../renderer/demo.js').then(m => { m.runPanelDemo(conn); $('conn').classList.add('hidden'); });
 }

@@ -208,6 +208,15 @@ def test_shell_declined_and_approved(monkeypatch, ctx):
     assert called == [cmd] and "Exit code 0" in text(res)
 
 
+@pytest.mark.parametrize("code,timed_out,error,failed", [
+    (0, False, False, False), (3, False, False, True), (1, True, True, True)],
+    ids=["exit 0", "non-zero exit", "timed out"])
+def test_shell_marks_a_failed_command_without_making_it_an_error(monkeypatch, ctx, code, timed_out, error, failed):
+    monkeypatch.setattr(shell, "run", lambda c, *a: {"code": code, "timed_out": timed_out, "stdout": "", "stderr": ""})
+    res = run(registry.tools["run_powershell"].handler(ctx, command="Get-Date", reason="time"))
+    assert (res.is_error, res.failed) == (error, failed)
+
+
 def test_shell_refuses_steamvr(ctx):
     res = run(registry.tools["run_powershell"].handler(ctx, command="Start-Process steam://run/250820", reason="x"))
     assert res.is_error and not ctx.confirms

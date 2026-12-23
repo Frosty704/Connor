@@ -20,6 +20,44 @@ export function loadProviders(conn, again = false) {
 
 export function forgetProviders() { providersRequest = null; lists.clear(); }
 
+let announced = false;
+/** A key was stored or removed (the core's 'secrets' event): the provider rows and model lists, read again.
+ *  Every picker hears the same event, so they share one read. */
+export function reloadProviders(conn) {
+  if (!announced) {
+    announced = true;
+    queueMicrotask(() => { announced = false; });
+    forgetProviders();
+  }
+  return loadProviders(conn);
+}
+
+const usable = p => !p.needs_key || p.key_set;
+
+/** What the provider list offers: the providers that can be used (a key set, or none needed). The saved one
+ *  stays in it without its key, marked and not choosable, so what's on screen is what's saved. */
+export function providerChoices(providers, saved) {
+  const rows = providers || [];
+  const out = [];
+  for (const p of rows) {
+    if (usable(p)) out.push({ id: p.id, label: p.label, disabled: false });
+    else if (p.id === saved) out.push({ id: p.id, label: `${p.label} (no key)`, disabled: true });
+  }
+  if (saved && rows.length && !rows.some(p => p.id === saved)) out.push({ id: saved, label: saved, disabled: false });
+  return out;
+}
+
+/** The line under a picker about keys, or '' when there is nothing to say. */
+export function keyNotice(providers, saved) {
+  const rows = providers || [];
+  const row = rows.find(p => p.id === saved);
+  const anyKey = rows.some(p => p.needs_key && p.key_set);
+  if (row && !usable(row)) {
+    return `No key is set for ${row.label}. ${anyKey ? 'Add it in the Keys tab, or pick another provider.' : 'Add a key in the Keys tab, or pick a provider that needs none.'}`;
+  }
+  return '';
+}
+
 async function loadModels(conn, provider, refresh = false) {
   if (!refresh && lists.has(provider)) return lists.get(provider);
   const r = await conn.request('llm.models', { provider, refresh });
@@ -51,6 +89,8 @@ export function limitsOf(p, m, id) {
  *  for them. null: leave Smart alone. */
 export function smartFollowsFast(providers, fastProvider, fastModel, smartProvider) {
   if (!fastProvider || !fastModel || smartProvider === fastProvider) return null;
+  const to = (providers || []).find(p => p.id === fastProvider);
+  if (to && !usable(to)) return null;             // Fast's own saved provider has no key either: nowhere to move to
   const row = (providers || []).find(p => p.id === smartProvider);
   if (!row || !row.needs_key || row.key_set) return null;
   return { provider: fastProvider, model: fastModel, from: row.label };
@@ -84,10 +124,16 @@ export function modelPicker(ctx, { providerPath, modelPath, blank = null, follow
   const custom = h('input.hidden', { type: 'text', spellcheck: false, autocomplete: 'off', title: 'The model ID, exactly as this provider writes it', style: { width: '200px' } });
   const refresh = h('button.small', { title: 'Fetch this provider’s model list again. Free.' }, 'Refresh');
   const note = h('div.hint');
-  const root = h('div.modelpick', { dataset: { picker: modelPath } }, h('div.row.wrap', providerSel, modelSel, custom, refresh), note);
+  // a module section's ctx holds the window's under `ctx`
+  const openKeys = () => (ctx.switchTab || ctx.ctx.switchTab)('keys');
+  const keyText = h('span');
+  const keyNote = h('div.hint.hidden', { dataset: { note: 'key' } }, keyText, ' ', h('button.small', { onclick: openKeys }, 'Keys tab…'));
+  const root = h('div.modelpick', { dataset: { picker: modelPath } }, h('div.row.wrap', providerSel, modelSel, custom, refresh), keyNote, note);
 
   let providers = [];
   let token = 0;                 // only the newest list load may draw
+  let drawn = '';                // the provider list as last drawn: redrawn only when it changes
+  let editing = null;            // the provider whose custom ID is being typed: a redraw leaves it alone
 
   const current = () => {
     const model = store.get(modelPath) || '';
@@ -95,10 +141,21 @@ export function modelPicker(ctx, { providerPath, modelPath, blank = null, follow
   };
   const providerRow = id => providers.find(p => p.id === id);
 
-  function drawProviders() {
-    clear(providerSel);
-    if (blank !== null) providerSel.append(new Option(blank, ''));
-    for (const p of providers) providerSel.append(new Option(p.label, p.id));
+  function drawProviders(saved) {
+    const choices = providerChoices(providers, saved);
+    if (JSON.stringify(choices) !== drawn) {
+      drawn = JSON.stringify(choices);
+      clear(providerSel);
+      if (blank !== null) providerSel.append(new Option(blank, ''));
+      for (const c of choices) {
+        const option = new Option(c.label, c.id);
+        option.disabled = c.disabled;
+        providerSel.append(option);
+      }
+    }
+    providerSel.value = saved;
+    keyText.textContent = keyNotice(providers, saved);
+    keyNote.classList.toggle('hidden', !keyText.textContent);
   }
 
   function describe(id, m) {
@@ -123,9 +180,10 @@ export function modelPicker(ctx, { providerPath, modelPath, blank = null, follow
     for (const m of models) modelSel.append(new Option(m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id, m.id));
     modelSel.append(new Option('Custom model ID…', CUSTOM));
     const listed = models.find(m => m.id === model);
-    modelSel.value = listed ? model : CUSTOM;
-    custom.classList.toggle('hidden', !!listed);
-    if (document.activeElement !== custom) custom.value = listed ? '' : model;
+    if (editing !== id) editing = null;
+    modelSel.value = listed && !editing ? model : CUSTOM;
+    custom.classList.toggle('hidden', !!listed && !editing);
+    if (!editing && document.activeElement !== custom) custom.value = listed ? '' : model;
     describe(id, listed);
     if (refreshing && r.error) toast(r.error, 'warn');
   }
@@ -133,8 +191,7 @@ export function modelPicker(ctx, { providerPath, modelPath, blank = null, follow
   function apply() {
     if (!store.settings || !providers.length) { [providerSel, modelSel, custom, refresh].forEach(el => { el.disabled = true; }); return; }
     const { provider } = current();
-    if (provider && !providerRow(provider)) providerSel.append(new Option(provider, provider));
-    providerSel.value = provider;
+    drawProviders(provider);
     const none = !provider;
     [providerSel, modelSel, custom, refresh].forEach(el => { el.disabled = false; });
     modelSel.classList.toggle('hidden', none);
@@ -152,7 +209,7 @@ export function modelPicker(ctx, { providerPath, modelPath, blank = null, follow
     return store.get(pPath) || (model.startsWith('deepseek') ? 'deepseek' : 'anthropic');
   };
   const save = async (provider, model) => {
-    // Whether a key is set is read fresh: a key added in the Keys tab doesn't reach this picker's copy of the list.
+    // Whether a key is set is read fresh: one removed outside Connor is announced by nothing.
     let moved = null;
     if (follow) {
       let fresh = providers;
@@ -166,6 +223,7 @@ export function modelPicker(ctx, { providerPath, modelPath, blank = null, follow
 
   providerSel.addEventListener('change', async () => {
     const id = providerSel.value;
+    editing = null;
     if (!id) { await save('', ''); return; }
     let first = '';
     try {
@@ -177,7 +235,8 @@ export function modelPicker(ctx, { providerPath, modelPath, blank = null, follow
     if (!first) { modelSel.value = CUSTOM; custom.classList.remove('hidden'); custom.focus(); }
   });
   modelSel.addEventListener('change', () => {
-    if (modelSel.value === CUSTOM) {
+    editing = modelSel.value === CUSTOM ? providerSel.value : null;
+    if (editing) {
       custom.classList.remove('hidden');
       custom.focus();
       return;
@@ -185,26 +244,36 @@ export function modelPicker(ctx, { providerPath, modelPath, blank = null, follow
     custom.classList.add('hidden');
     save(providerSel.value, modelSel.value);
   });
+  custom.addEventListener('input', () => { editing = providerSel.value; });
   custom.addEventListener('change', () => {
+    editing = null;
     const v = custom.value.trim();
     if (v && v !== current().model) save(providerSel.value, v);
   });
   custom.addEventListener('keydown', e => { if (e.key === 'Enter') custom.blur(); });
+  custom.addEventListener('blur', e => {
+    // Left empty, the custom ID is given up. Not when only the window lost focus: the field still has it then.
+    if (custom.value.trim() || document.activeElement === custom) return;
+    editing = null;
+    // On the way to Refresh or the model list, redrawing now would move them from under the pointer.
+    if (e.relatedTarget !== refresh && e.relatedTarget !== modelSel) apply();
+  });
   refresh.addEventListener('click', () => { if (providerSel.value) drawModels(providerSel.value, true); });
 
   const load = async () => {
     try {
       providers = await loadProviders(conn);
-      drawProviders();
       apply();
     } catch { apply(); }
   };
   store.watch('settings', () => { if (providers.length) apply(); else load(); });
   conn.on('hello', () => { forgetProviders(); load(); });
+  conn.on('secrets', () => {      // a key added, replaced, cleared or signed in for
+    reloadProviders(conn).then(rows => { providers = rows; apply(); }).catch(() => {});
+  });
   conn.on('llm.providers', d => {
     if (!d || !d.providers) return;
     providers = d.providers;
-    drawProviders();
     apply();
   });
   return root;

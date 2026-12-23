@@ -5,16 +5,128 @@ keyboard hooks, CUDA/ctranslate2, PortAudio) can crash during interpreter
 finalization (0xC000041D) *after* every test has passed. The core process avoids
 this with os._exit (see connor/__main__.py); the test run does the same once
 pytest has finished reporting, preserving the real exit status.
+
+No test downloads a model (one Whisper download is 1.6 GB, per test, into its temp folder). Three layers, off only
+for a `live` test: the Hub is put offline, a huggingface_hub download without local_files_only=True is refused
+(which is what a WhisperModel built without it does), and so is looking up a host that models come from. A refusal
+fails the test that was running, by name, even where the product code swallows the error.
 """
+import functools
 import os
+import socket
 import sys
+
+# Set before anything imports huggingface_hub, which reads it once. Child processes (engine workers) inherit it.
+os.environ["HF_HUB_OFFLINE"] = "1"
 
 # (Discord: there is no code path that drives the user's own Discord window any more -
 # sends only go through the background bridge, whose tests use a fake UI tree.)
 
+import huggingface_hub  # noqa: E402
 import pytest  # noqa: E402
+from huggingface_hub import _snapshot_download, constants as hf_constants, file_download  # noqa: E402
 
 _status = {"code": 0}
+
+
+class DownloadInATest(RuntimeError):
+    pass
+
+
+class DownloadGuard:
+    """What was refused, as "<test>: <what>"."""
+
+    MODEL_HOSTS = ("huggingface.co", "hf.co", "github.com", "githubusercontent.com")     # where the installers fetch from
+    Refused = DownloadInATest
+
+    def __init__(self):
+        self.refused: list[str] = []
+        self.reported = 0                   # how many of them have failed something
+        self.test = "collection"
+        self.live = False
+
+    def refuse(self, what: str) -> str:
+        msg = f"{self.test}: {what}"
+        self.refused.append(msg)
+        return msg
+
+    def unreported(self) -> list[str]:
+        new, self.reported = self.refused[self.reported:], len(self.refused)
+        return new
+
+    def is_model_host(self, host) -> bool:
+        if isinstance(host, bytes):
+            host = host.decode("ascii", "replace")
+        host = str(host or "").lower().rstrip(".")
+        return any(host == h or host.endswith("." + h) for h in self.MODEL_HOSTS)
+
+
+_guard = DownloadGuard()
+
+
+def _local_files_only(real):
+    @functools.wraps(real)
+    def guarded(*args, **kwargs):
+        if not (_guard.live or kwargs.get("local_files_only")):
+            repo = args[0] if args else kwargs.get("repo_id")
+            raise DownloadInATest(_guard.refuse(f"{real.__name__}({repo!r}) without local_files_only=True"))
+        return real(*args, **kwargs)
+
+    return guarded
+
+
+for _name, _module in (("snapshot_download", _snapshot_download), ("hf_hub_download", file_download)):
+    _guarded = _local_files_only(getattr(_module, _name))
+    setattr(_module, _name, _guarded)
+    setattr(huggingface_hub, _name, _guarded)
+
+_getaddrinfo = socket.getaddrinfo
+
+
+def _no_model_hosts(host, *args, **kwargs):
+    if not _guard.live and _guard.is_model_host(host):
+        raise socket.gaierror(socket.EAI_NONAME, _guard.refuse(f"looked up {host}"))
+    return _getaddrinfo(host, *args, **kwargs)
+
+
+socket.getaddrinfo = _no_model_hosts
+
+
+@pytest.fixture
+def download_guard():
+    return _guard
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    """A `live` test gets the network back; every other test is named if it reaches for a download."""
+    _guard.test, _guard.live = item.nodeid, item.get_closest_marker("live") is not None
+    if _guard.live:
+        hf_constants.HF_HUB_OFFLINE = False
+        os.environ.pop("HF_HUB_OFFLINE", None)
+    try:
+        return (yield)
+    finally:
+        _guard.test, _guard.live = "between tests", False
+        hf_constants.HF_HUB_OFFLINE = True
+        os.environ["HF_HUB_OFFLINE"] = "1"
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item):
+    """Checked after every fixture is gone, so a load still running in a thread is over too."""
+    result = yield
+    new = _guard.unreported()
+    if new:
+        pytest.fail("a test must not download anything:\n" + "\n".join(new), pytrace=False)
+    return result
+
+
+def pytest_terminal_summary(terminalreporter):
+    terminalreporter.write_line(f"download guard: {len(_guard.refused)} refused")
+    for msg in _guard.unreported():         # at collection, or from a thread that outlived its test
+        terminalreporter.write_line(f"download guard: {msg}", red=True)
+        _status["late"] = True
 
 
 @pytest.fixture(autouse=True)
@@ -101,4 +213,4 @@ def pytest_sessionfinish(session, exitstatus):
 def pytest_unconfigure(config):
     sys.stdout.flush()
     sys.stderr.flush()
-    os._exit(_status["code"])
+    os._exit(_status["code"] or int(_status.get("late", False)))

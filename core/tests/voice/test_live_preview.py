@@ -99,6 +99,8 @@ async def make(monkeypatch, tmp_path, caplog):
         svc.wake.detector_factory = FakeDetector
         fg = FakeGpu()
         svc.pgpu.make = lambda: fg
+        whisper_loads: list = []
+        svc._start_whisper_load = lambda: whisper_loads.append(1)    # Whisper is the fallback; no model here
         agent: list = []
 
         async def on_utt(text, meta):
@@ -106,7 +108,8 @@ async def make(monkeypatch, tmp_path, caplog):
         svc.on_utterance(on_utt)
         await svc.start()
         made.append(svc)
-        env = types.SimpleNamespace(svc=svc, hub=hub, st=st, events=events, gpu=fg, agent=agent, caplog=caplog)
+        env = types.SimpleNamespace(svc=svc, hub=hub, st=st, events=events, gpu=fg, agent=agent, caplog=caplog,
+                                    whisper_loads=whisper_loads)
         await loaded(env)
         if mode == "wake":
             for _ in range(200):
@@ -431,7 +434,19 @@ def test_recent_is_the_newest_audio():
 # ------------------------------------------------------------------ only where it was asked for
 @pytest.mark.parametrize("engine", ["whisper", "parakeet", "azure", "webspeech"])
 async def test_no_other_engine_gets_a_look(make, engine, monkeypatch):
+    from connor.voice import azure_common, service as vs
+    from test_parakeet import FakeParakeet
+    # the named engine has to be able to run, or the service falls back to Whisper and that is what gets tested
+    if engine == "parakeet":
+        monkeypatch.setattr(pi, "installed", lambda models=None: True)
+        monkeypatch.setattr(vs, "ParakeetEngine", lambda threads: FakeParakeet())
+    elif engine == "azure":
+        monkeypatch.setattr(azure_common, "have_creds", lambda: True)
+    elif engine == "webspeech":
+        monkeypatch.setattr(vs.VoiceService, "_webspeech_installed", lambda self: True)
+        monkeypatch.setattr(vs.VoiceService, "_webspeech_warmup", lambda self: None)    # it starts a browser
     env = await make(engine=engine)
+    assert env.svc._effective_engine() == engine
     assert env.svc.preview.wanted() is False
     env.svc.preview.begin(lambda t: t)
     calls = []
@@ -638,7 +653,7 @@ async def test_an_engine_that_failed_gets_no_look_and_the_fallback_is_the_same(m
     env = await make(mode="wake", wake_detector="microwakeword")
     await env.svc.pgpu.failed("gone")
     await settle()
-    assert env.svc._effective_engine() == "whisper"
+    assert env.svc._effective_engine() == "whisper" and env.whisper_loads
     assert env.svc.preview.wanted() is False and env.svc.pgpu.peek(np.zeros(SR, np.float32)) is None
 
 

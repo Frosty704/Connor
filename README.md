@@ -284,7 +284,18 @@ data/       settings, sqlite, captures, logs (git-ignored)
 
 ## Development
 
+- Changing the code? Read [AGENTS.md](https://github.com/Frosty704/Connor/blob/main/AGENTS.md) first: the checks to run and the rules to follow.
 - Run only the core with `scripts\core-dev.cmd`, then attach the UI with `app\node_modules\.bin\electron.cmd app --attach`.
 - Send commands to a running core with `core\.venv\Scripts\python scripts\devclient.py status.get`.
 - Build the release (`core\.venv\Scripts\python -I -X utf8 scripts\dev\release.py`, after a commit and a version bump): it writes `dist\Connor-<version>.zip` and `dist\Connor-Setup-<version>.exe`. The installer needs Inno Setup 6.6 or newer (`winget install JRSoftware.InnoSetup -e --silent`) and its sources are in `installer\` (not in the zip). `--installer-test --out <folder>` builds a stub installer with its own AppId and one small package, for trying Setup without touching a real install.
 - Run the tests from `core\` with `.venv\Scripts\python -m pytest`. Add `-m live` for tests that call real network services. The tests are in a git checkout of the project, not in the release zip.
+
+## License
+
+Connor is under the [MIT License](LICENSE). Three things in this repo have their own terms:
+
+- The Silkscreen font in `app/assets/fonts/`: SIL Open Font License 1.1 (`Silkscreen-OFL.txt` beside it).
+- `core/connor/voice/parakeet_gguf.py`, adapted from NVIDIA's NeMo-Speech.cpp: Apache License 2.0 (its license and notice are in `licenses/`).
+- The wake word model, `core/connor/voice/wakeword/connor_snap1.tflite`: trained on data licensed for non-commercial use, so personal use only. It isn't covered by the MIT License.
+
+Voices, speech models and packages that Connor downloads later come with their own licenses.

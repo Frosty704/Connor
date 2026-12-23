@@ -11,7 +11,9 @@ from connor.config import SettingsStore
 from connor.hub import Hub
 
 WAV = paths.DATA / "cache" / "voice_test" / "sapi1.wav"
-MODEL_DIR = paths.MODELS / "whisper" / "models--mobiuslabsgmbh--faster-whisper-large-v3-turbo"
+# this PC's own models, taken at import: during a test paths.MODELS is an empty folder (conftest)
+WHISPER_DIR = paths.MODELS / "whisper"
+HAVE_WHISPER = any(WHISPER_DIR.glob("models--mobiuslabsgmbh--faster-whisper-large-v3-turbo/snapshots/*/model.bin"))
 
 
 def _make_sapi_wav() -> None:
@@ -59,7 +61,10 @@ async def make_service(tmp_path, engine="whisper", load_whisper=False):
     st.update({"general": {"sound_effects": False}, "stt": {"engine": engine}})
     svc = vs.create(FakeCore(hub, st))
     svc.hotkeys.start = lambda bindings: None
-    if not load_whisper:
+    if load_whisper:      # the real model, read where it's installed; an engine that's already there gets reused
+        from connor.voice.stt_whisper import WhisperEngine
+        svc.whisper = WhisperEngine(svc.s.stt.whisper_model, svc.s.stt.whisper_device, download_root=WHISPER_DIR)
+    else:
         svc._start_whisper_load = lambda: None
     await svc.start()
     return svc, hub, events
@@ -140,7 +145,7 @@ async def test_continuous_arm_disarm_state(tmp_path, no_keys):
 
 
 @pytest.mark.asyncio
-@pytest.mark.skipif(not (WAV.exists() and MODEL_DIR.exists()), reason="needs test WAV + downloaded whisper model")
+@pytest.mark.skipif(not (WAV.exists() and HAVE_WHISPER), reason="needs test WAV + downloaded whisper model")
 async def test_continuous_end_to_end_simulated_mic(tmp_path, no_keys):
     """SAPI WAV fed in real time through the continuous pipeline (no real mic)."""
     import numpy as np
@@ -427,7 +432,7 @@ async def test_settings_change_rebinds_hotkeys(tmp_path, no_keys):
 
 
 @pytest.mark.asyncio
-@pytest.mark.skipif(not (WAV.exists() and MODEL_DIR.exists()), reason="needs test WAV + downloaded whisper model")
+@pytest.mark.skipif(not (WAV.exists() and HAVE_WHISPER), reason="needs test WAV + downloaded whisper model")
 async def test_whisper_utterance_end_to_end(tmp_path, no_keys):
     from connor.voice.service import _PttSession
     from connor.voice.stt_whisper import load_wav_16k

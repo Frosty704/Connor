@@ -37,3 +37,4 @@ tools/mcp/
 modules/*/.deps/
 modules/.staging-*/
 modules-dev/
+AGENTS.local.md

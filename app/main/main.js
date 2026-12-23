@@ -51,8 +51,13 @@ const TABS = ['chat', 'memory', 'voice', 'vr', 'overlay', 'personas', 'persona',
 const ASSETS = path.join(__dirname, '..', 'assets');
 const PRELOAD = path.join(__dirname, 'preload.js');
 
-// Screenshot runs get a throwaway profile so they never touch a running instance's cache/prefs.
+// Demo mode without --attach is sample data only: no real core, and none of the real app's files.
+const DEMO_ONLY = ARGS.demo && !ARGS.attach;
+
+// Screenshot and demo runs get a throwaway profile each, so they never touch a running instance's cache/prefs. The
+// single-instance lock goes by profile, so a demo also opens beside a running Connor.
 if (ARGS.screenshot) app.setPath('userData', path.join(require('os').tmpdir(), 'connor-screenshot-profile'));
+else if (DEMO_ONLY) app.setPath('userData', path.join(require('os').tmpdir(), 'connor-demo-profile'));
 
 if (!ARGS.screenshot && !app.requestSingleInstanceLock()) {
   app.quit();
@@ -71,6 +76,8 @@ function savePrefs() {
 
 // ------------------------------------------------------------------ state
 const core = new CoreProcess({ attach: ARGS.attach });
+// not even from "Restart core"
+if (DEMO_ONLY) core.start = async () => {};
 const control = new Socket('devtool');     // tray actions + vr.panel.input + state
 const frames = new Socket('vrframes');     // binary panel frames
 let mainWin = null;
@@ -543,7 +550,8 @@ async function themeDeliveryChecks() {
 /** The VR panel's clocks in the real page, in real time, counting the paints Chromium makes (each one is
  *  a 5.2 MB frame in the headset): coarse out of view, in seconds on one tick while in view, right at
  *  once on coming into view, and back to coarse without a paint of its own on leaving. The panel page
- *  is told what the core would tell it in `vr.status`. */
+ *  is told what the core would tell it in `vr.status`. Only paints that touch the clock count: the
+ *  header's time changes on a timer of its own. */
 async function vrPanelClockChecks() {
   const out = [];
   const ok = (name, pass, detail = '') => out.push({ name, pass: !!pass, detail: pass ? '' : String(detail) });
@@ -553,12 +561,30 @@ async function vrPanelClockChecks() {
     const texts = () => js('window.__demoClocks()');
     const exact = t => /^(\d+d )?(\d+:)?\d\d:\d\d$/.test(t);
     const coarse = t => /^(0:\d\d|\d+ min|\d+ h \d\d min|\d+ d \d\d h)$/.test(t);
-    let paints = 0;
-    const count = () => { paints++; };
+    let paints = 0, box = null;                        // box: where the clock is on the page
+    const count = (_e, d) => {
+      if (box && d.x < box.right && d.x + d.width > box.left && d.y < box.bottom && d.y + d.height > box.top) paints++;
+    };
     wc.on('paint', count);
     await js('window.__demoQuiet()');                  // the demo's confirmation counts down every second
     await js('window.__demoView(false)');
     await sleep(700);
+    box = await js(`(() => { const r = document.querySelector('.countup[data-since]').getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; })()`);
+    ok('vr panel clocks: the header time is written only when it changes', await js(`(() => {
+      const el = document.getElementById('vclock'), seen = new MutationObserver(() => {});
+      el.textContent = '';
+      window.__demoClockTick();
+      const was = el.textContent;
+      seen.observe(el, { childList: true, characterData: true, subtree: true });
+      window.__demoClockTick();
+      const writes = seen.takeRecords().length;
+      seen.disconnect();
+      return was !== '' && (writes === 0 || el.textContent !== was);
+    })()`));
+    await sleep(300);
+    // the in-view tick is on the second: leave half way between, so its paint is not counted as one after
+    const midSecond = () => sleep((1500 - Date.now() % 1000) % 1000);
     const watch = async ms => {                        // paints and distinct readings over a stretch
       const p0 = paints, seen = new Set([(await texts()).join('|')]);
       const end = Date.now() + ms;
@@ -581,6 +607,7 @@ async function vrPanelClockChecks() {
     const same = await watch(1500);
     ok('vr panel clocks: told it is in view again changes nothing', same.paints <= 3 && same.readings <= 3, JSON.stringify(same));
 
+    await midSecond();
     const before = paints, held = await texts();
     await js('window.__demoView(false)');
     await sleep(150);
@@ -595,8 +622,10 @@ async function vrPanelClockChecks() {
     // asks for 3: one tick lost to a busy machine still passes, a clock that stopped (1) or ticks at half speed (2) doesn't
     const hi = await watch(3600);
     ok('vr panel clocks: a page that connects while it is in view counts in seconds', (await texts()).every(exact) && hi.readings >= 3, JSON.stringify(hi));
+    await midSecond();
     await js('window.__demoHello(false)');
-    const late = await watch(1200);
+    await sleep(200);                                  // a hello redraws the panel: not the clock's doing
+    const late = await watch(2200);                    // two seconds' marks: a clock still counting shows both
     ok('vr panel clocks: ... and a hello that says it is not in view stops them painting', late.paints <= 1 && late.readings <= 2, JSON.stringify(late));
     await js('window.__demoView(false)');
     wc.removeListener('paint', count);
@@ -842,7 +871,7 @@ async function runOverlayShots(base) {
 // Why the app ended, in data/logs/electron-exit.log. A "started" line with no "exit" after it means
 // Electron was killed from outside or crashed: this process got no chance to write anything.
 function exitLog(what) {
-  if (ARGS.screenshot) return;
+  if (ARGS.screenshot || DEMO_ONLY) return;
   try {
     const dir = path.join(__dirname, '..', '..', 'data', 'logs');
     fs.mkdirSync(dir, { recursive: true });
@@ -864,7 +893,7 @@ app.whenReady().then(() => {
   createVrPanel();
   createOverlay();
   if (!ARGS.screenshot) createTray();
-  if (!(ARGS.demo && ARGS.screenshot && !ARGS.attach)) core.start();
+  core.start();
   if (ARGS.screenshot) runScreenshots().catch(e => { console.error(e); app.exit(1); });
   const quitAfter = Number(argValue('--quit-after'));   // dev: exercise the normal Quit path
   if (quitAfter > 0) setTimeout(() => { console.log('quit-after: quitting'); quitting = true; app.quit(); }, quitAfter);
